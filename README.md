@@ -9,20 +9,32 @@ Each figure has two panels. On the left, the trajectories over the level sets of
 ```bash
 pip install -r requirements.txt
 python plot.py   # writes gd, newton_mm and projected, as .png and .gif
+
+pip install -r requirements-dev.txt
+pytest
 ```
+
+## Code
+
+- `functions.py`: test problems. A `Problem` holds f, its gradient and Hessian, the Lipschitz constant L of the gradient, the minimizer and minimum, the plotting box, and optionally a projection onto a feasible set with the constrained minimizer. Two problems: `quadratic` (x² + 10y², with the constraint x + y ≥ 1) and `rosenbrock` (a = 1, b = 100).
+- `methods.py`: the methods. Each returns the array of iterates.
+- `plot.py`: figures and GIFs. A `Run` is a trajectory with drawing options (dashed, drawn below, projection segments, majorizer).
+- `tests/`: derivatives against finite differences, KKT conditions, projection, MM decrease, Newton on the quadratic.
+
+Some functions are stubs that raise `NotImplementedError`; their tests are marked xfail until they are written. Until `lipschitz_majorant` is written, `newton_mm.gif` is drawn without the majorizer.
 
 ## First-order methods
 
-Top image (`gd.gif`): gradient descent (step 0.02), heavy-ball momentum and Nesterov (step 0.02, β = 0.9), Adam (step 0.1).
+Top image (`gd.gif`): gradient descent, heavy-ball momentum and Nesterov (β = 0.9) share the step 0.02. Adam uses 0.1: its step is a distance per coordinate, and at 0.02 it would not reach the minimum in 100 iterations.
 
 ## Newton and majorization-minimization
 
 ![Newton and MM](newton_mm.gif)
 
-Newton reaches the minimum in one iteration, because f is quadratic. MM minimizes, at each step, the majorizer f(x_k) + ∇f(x_k)·(x − x_k) + L/2 ‖x − x_k‖², with L = 20: this amounts to gradient descent with step 1/L.
+Newton reaches the minimum in one iteration, because f is quadratic. MM minimizes, at each step, the majorizer g(x | x_k) = f(x_k) + ∇f(x_k)·(x − x_k) + L/2 ‖x − x_k‖², with L = 20: this is gradient descent with step 1/L, and the dashed red line (GD with step 1/L) runs exactly over the pink one (MM). The GIF draws the level sets of g(· | x_k) around the current MM iterate, and its minimizer.
 
 ## Projected gradient
 
 ![Projected gradient on x + y ≥ 1](projected.gif)
 
-Constraint x + y ≥ 1. The constrained minimum is (10/11, 1/11).
+Constraint x + y ≥ 1. The hollow star is the unconstrained minimum, the filled star the constrained one, (10/11, 1/11). The dotted segments go from x_k − η∇f(x_k) to its projection; they are at most 0.05 long, so the inset magnifies the box around the constrained minimum.

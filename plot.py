@@ -206,7 +206,8 @@ def _figure(problem, trajectories, title, show_constraint, zoom=None, with_major
     # The curves start empty, so the axis limits are set from the full data.
     n_frames = max(len(run.xs) for run in runs.values())
     all_gaps = np.concatenate([gap for _, gap in curves])
-    ax_gap.set_xlim(0, n_frames - 1)
+    # A one-iteration margin on each side keeps a drop at k = 0 (Newton) off the axis.
+    ax_gap.set_xlim(-1, n_frames)
     ax_gap.set_ylim(all_gaps.min() / 3, all_gaps.max() * 3)
 
     for ax in (ax_path, ax_gap):
