@@ -88,27 +88,31 @@ def fig_newton_mm():
     )
 
 
+# Projected-gradient figure: a step that zigzags, from a feasible point
+# whose first gradient step lands far outside the feasible set.
+PROJECTED_X0 = np.array([-0.5, 2.5])
+PROJECTED_STEP = 0.09
+
+
 def fig_projected():
-    """Projected gradient follows gradient descent until it meets the constraint, then slides along its boundary to the constrained minimum."""
+    """Projected gradient takes the gradient step, then projects it: its first step lands far outside the constraint and is brought back onto the boundary, and it reaches the constrained minimum in a few iterations, while gradient descent zigzags toward the unconstrained one."""
     problem = QUADRATIC
+    x0, step = PROJECTED_X0, PROJECTED_STEP
     # Each method is measured against the minimum of its own problem.
     render(
         problem,
         "projected",
         {
-            "GD (unconstrained)": gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER),
+            "GD (unconstrained)": gradient_descent(problem.grad, x0, step=step, n_iter=N_ITER),
             "Projected gradient": Run(
-                projected_gradient(problem.grad, problem.project, X0, step=STEP, n_iter=N_ITER),
+                projected_gradient(problem.grad, problem.project, x0, step=step, n_iter=N_ITER),
                 constrained=True,
-                projection_step=STEP,
+                projection_step=step,
                 under=True,
             ),
         },
-        title=QUADRATIC_TITLE,
+        title=rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {step}$",
         show_constraint=True,
-        # The projections move x_k by at most 0.05: magnify the box around the
-        # constrained minimum where they happen.
-        zoom=((0.8, 1.1), (-0.11, 0.19)),
     )
 
 

@@ -45,7 +45,9 @@ Newton reaches the minimum in one iteration, because f is quadratic. MM minimize
 
 ![Projected gradient on x + y ≥ 1](projected.gif)
 
-Constraint x + y ≥ 1. The hollow star is the unconstrained minimum, the filled star the constrained one, (10/11, 1/11). The dotted segments go from x_k − η∇f(x_k) to its projection; they are at most 0.05 long, so the inset magnifies the box around the constrained minimum.
+Projected gradient takes the gradient step, then projects it: its first step lands far outside the constraint and is brought back onto the boundary, and it reaches the constrained minimum in a few iterations, while gradient descent zigzags toward the unconstrained one.
+
+Constraint x + y ≥ 1, step η = 0.09, from the feasible point (−0.5, 2.5). The hollow star is the unconstrained minimum, the filled star the constrained one, (10/11, 1/11). The dotted segments go from x_k − η∇f(x_k), the gradient step, to its projection x_{k+1}. The first gradient step lands at (−0.41, −2.0), the first point of GD, and its projection is 2.4 long. Then x_2 is inside the set, and x_3, x_4, … are on the boundary again. At the constrained minimum, the gradient step still leaves the set and the projection brings it back to the same point: the short segment drawn under the filled star.
 
 ## Note
 

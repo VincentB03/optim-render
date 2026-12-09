@@ -9,7 +9,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import AbstractMovieWriter, FuncAnimation
 from matplotlib.colors import LogNorm, to_rgb
-from matplotlib.patches import Rectangle
 from PIL import Image
 
 
@@ -143,7 +142,7 @@ def _draw_landscape(ax, problem, xlim, ylim, show_constraint, n_levels):
 
 
 def _style(run):
-    # Line style of a run, shared by both panels and the zoom.
+    # Line style of a run, shared by both panels.
     if run.dashed:
         # Long gaps and no markers, so that what lies below shows through.
         return dict(ls=(0, (5, 4)), lw=1.5, zorder=5)
@@ -178,10 +177,9 @@ def _draw_paths(ax, problem, runs):
     return paths, segments
 
 
-def _figure(problem, trajectories, title, show_constraint, zoom=None, with_majorant=False):
+def _figure(problem, trajectories, title, show_constraint, with_majorant=False):
     # Builds the two-panel figure with empty curves, and returns draw(k),
     # which shows iterations 0..k. plot() calls it once, animate() once per frame.
-    # zoom: (xlim, ylim) of a box shown magnified in an inset of the left panel.
     # with_majorant: also draw the majorizer of the runs that have one (animate only).
     runs = {label: r if isinstance(r, Run) else Run(r) for label, r in trajectories.items()}
     fig, (ax_path, ax_gap) = plt.subplots(1, 2, figsize=(12, 5), layout="constrained")
@@ -192,21 +190,6 @@ def _figure(problem, trajectories, title, show_constraint, zoom=None, with_major
     ax_path.set_xlabel("x")
     ax_path.set_ylabel("y")
     paths, segments = _draw_paths(ax_path, problem, runs)
-
-    if zoom is not None:
-        # Inset in the lower-left corner, with the same drawing at a larger scale.
-        ax_zoom = ax_path.inset_axes([0.03, 0.03, 0.4, 0.4])
-        _draw_landscape(ax_zoom, problem, *zoom, show_constraint, 9)
-        ax_zoom.set_xticks([])
-        ax_zoom.set_yticks([])
-        # Frame the magnified box. No connector lines: they would cross the trajectories.
-        (x0, x1), (y0, y1) = zoom
-        ax_path.add_patch(
-            Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec="0.3", lw=0.8, zorder=6)
-        )
-        zoom_paths, zoom_segments = _draw_paths(ax_zoom, problem, runs)
-        paths += zoom_paths
-        segments += zoom_segments
 
     # Right panel: f(x_k) - f* against k, on a log scale.
     ax_gap.set_yscale("log")
@@ -235,7 +218,7 @@ def _figure(problem, trajectories, title, show_constraint, zoom=None, with_major
 
     for ax in (ax_path, ax_gap):
         ax.spines[["top", "right"]].set_visible(False)
-    handles = [path for path, _ in paths[: len(runs)]]
+    handles = [path for path, _ in paths]
     fig.legend(handles=handles, loc="outside lower center", ncol=len(runs), frameon=False)
 
     majorant_artists = []  # drawn at the previous frame, removed at the next one
@@ -266,8 +249,8 @@ def _figure(problem, trajectories, title, show_constraint, zoom=None, with_major
     return fig, draw, n_frames
 
 
-def plot(problem, trajectories, filename, title, show_constraint=False, zoom=None):
-    fig, draw, n_frames = _figure(problem, trajectories, title, show_constraint, zoom)
+def plot(problem, trajectories, filename, title, show_constraint=False):
+    fig, draw, n_frames = _figure(problem, trajectories, title, show_constraint)
     draw(n_frames - 1)
     fig.savefig(filename, dpi=150)
     plt.close(fig)
@@ -318,9 +301,9 @@ class GifWriter(AbstractMovieWriter):
         return image
 
 
-def animate(problem, trajectories, filename, title, show_constraint=False, zoom=None, fps=20):
+def animate(problem, trajectories, filename, title, show_constraint=False, fps=20):
     fig, draw, n_frames = _figure(
-        problem, trajectories, title, show_constraint, zoom, with_majorant=True
+        problem, trajectories, title, show_constraint, with_majorant=True
     )
     anim = FuncAnimation(fig, draw, frames=n_frames, interval=1000 / fps, blit=True)
     # dpi given explicitly: by default the GIF takes fig.dpi, which some

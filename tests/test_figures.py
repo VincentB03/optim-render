@@ -3,7 +3,7 @@ the trajectories the figures draw."""
 
 import numpy as np
 
-from figures import N_ITER, STEP, STEP_SIZES, X0
+from figures import N_ITER, PROJECTED_STEP, PROJECTED_X0, STEP, STEP_SIZES, X0
 from functions import QUADRATIC, lipschitz_mm_step
 from methods import gradient_descent, mm, momentum, nesterov, projected_gradient
 
@@ -66,13 +66,34 @@ def test_newton_mm_mm_with_the_lipschitz_majorizer_is_gd_with_step_one_over_l():
     np.testing.assert_allclose(xs_mm, xs_gd, rtol=0, atol=1e-14)
 
 
-def test_projected_follows_gd_then_slides_along_the_boundary():
+def test_projected_first_step_is_projected_back_and_the_minimum_is_reached_quickly():
     problem = QUADRATIC
-    xs_gd = gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER)
-    xs = projected_gradient(problem.grad, problem.project, X0, step=STEP, n_iter=N_ITER)
-    on_boundary = np.abs(problem.project.value(xs.T)) < 1e-12
-    k = int(np.argmax(on_boundary))  # first iterate on the boundary
-    assert k > 0
-    np.testing.assert_array_equal(xs[:k], xs_gd[:k])  # the same as GD before
-    assert np.all(on_boundary[k:])  # on the boundary after
-    np.testing.assert_allclose(xs[-1], problem.x_star_constrained, atol=1e-6)
+    x0, step = PROJECTED_X0, PROJECTED_STEP
+    xs_gd = gradient_descent(problem.grad, x0, step=step, n_iter=N_ITER)
+    xs = projected_gradient(problem.grad, problem.project, x0, step=step, n_iter=N_ITER)
+    assert problem.project.value(x0) > 0  # a feasible start, shared by both runs
+    np.testing.assert_array_equal(xs[0], x0)
+    # The first step is GD's first step, which lands far outside the set,
+    # projected back onto the boundary: a projection segment longer than 2.
+    z0 = xs_gd[1]
+    assert problem.project.value(z0) < 0
+    np.testing.assert_allclose(xs[1], problem.project(z0))
+    assert abs(problem.project.value(xs[1])) < 1e-12
+    assert np.linalg.norm(xs[1] - z0) > 2
+    # x_2 is inside the set, x_3, x_4, ... on the boundary.
+    assert problem.project.value(xs[2]) > 0.1
+    assert np.all(np.abs(problem.project.value(xs[3:].T)) < 1e-12)
+    # The constrained minimum is a fixed point: its gradient step leaves the
+    # set, and the projection brings it back to the same point.
+    x_star = problem.x_star_constrained
+    z_star = x_star - step * problem.grad(x_star)
+    assert problem.project.value(z_star) < 0
+    np.testing.assert_allclose(problem.project(z_star), x_star, atol=1e-15)
+    # The constrained minimum is reached in a few iterations...
+    values = gap(problem, xs, problem.f_star_constrained)
+    assert first_below(values, 1e-12) <= 10
+    np.testing.assert_allclose(xs[-1], problem.x_star_constrained, atol=1e-12)
+    # ...while GD zigzags (y changes sign at every iteration) toward the
+    # unconstrained minimum.
+    assert np.all(xs_gd[1:, 1] * xs_gd[:-1, 1] < 0)
+    np.testing.assert_allclose(xs_gd[-1], problem.x_star, atol=1e-6)
