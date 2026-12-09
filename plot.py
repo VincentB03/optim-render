@@ -1,13 +1,14 @@
 """Two-panel figures and GIFs. Run `python plot.py` to produce every figure."""
 
 from dataclasses import dataclass
+from typing import Callable, Optional
 
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.colors import LogNorm
 
-from functions import QUADRATIC, lipschitz_mm_step
+from functions import QUADRATIC, lipschitz_majorant, lipschitz_mm_step
 from methods import adam, gradient_descent, momentum, mm, nesterov, newton, projected_gradient
 
 
@@ -36,6 +37,23 @@ class Run:
     # Dashed line, drawn above the solid ones so that a solid line it coincides
     # with still shows between the dashes.
     dashed: bool = False
+    # majorant(x, x_k) = g(x | x_k), for an MM run: animate() draws its level
+    # sets around the current iterate x_k, and its minimizer x_{k+1}.
+    majorant: Optional[Callable] = None
+
+
+# Levels of g(. | x_k) drawn by animate(): g_min + MAJORANT_LEVELS * (f(x_k) - g_min).
+# The level 1 is the one through x_k, where g touches f.
+MAJORANT_LEVELS = np.array([0.1, 0.3, 0.6, 1.0, 1.6])
+
+
+def implemented(fn, *args):
+    # False while fn is a stub that raises NotImplementedError.
+    try:
+        fn(*args)
+    except NotImplementedError:
+        return False
+    return True
 
 
 def color_of(label):
@@ -50,9 +68,27 @@ def draw_feasible_set(ax, problem, X, Y):
     ax.contour(X, Y, V, levels=[0], colors=["#2f6db5"], linewidths=1.2, zorder=3)
 
 
-def _figure(problem, trajectories, title, show_constraint):
+def _draw_majorant(ax, run, k, X, Y, color):
+    # Level sets of g(. | x_k) and its minimizer x_{k+1} (the next MM iterate).
+    # Returns the artists drawn, or none past the last iterate or once g is flat.
+    if k + 1 >= len(run.xs):
+        return []
+    x_k, x_next = run.xs[k], run.xs[k + 1]
+    g_min = run.majorant(x_next, x_k)
+    spread = run.majorant(x_k, x_k) - g_min  # g(x_k | x_k) = f(x_k)
+    if not spread > 0:
+        return []
+    G = run.majorant((X, Y), x_k)
+    levels = g_min + MAJORANT_LEVELS * spread
+    cs = ax.contour(X, Y, G, levels=levels, colors=[color], linewidths=0.8, linestyles="--", zorder=3)
+    (argmin,) = ax.plot(*x_next, "x", color=color, markersize=8, mew=1.8, zorder=6)
+    return [cs, argmin]
+
+
+def _figure(problem, trajectories, title, show_constraint, with_majorant=False):
     # Builds the two-panel figure with empty curves, and returns draw(k),
     # which shows iterations 0..k. plot() calls it once, animate() once per frame.
+    # with_majorant: also draw the majorizer of the runs that have one (animate only).
     runs = {label: r if isinstance(r, Run) else Run(r) for label, r in trajectories.items()}
     fig, (ax_path, ax_gap) = plt.subplots(1, 2, figsize=(12, 5), layout="constrained")
     fig.suptitle(title)
@@ -110,11 +146,21 @@ def _figure(problem, trajectories, title, show_constraint):
         ax.spines[["top", "right"]].set_visible(False)
     fig.legend(handles=paths, loc="outside lower center", ncol=len(paths), frameon=False)
 
+    majorant_artists = []  # drawn at the previous frame, removed at the next one
+
     def draw(k):
         for path, curve, run, gap in zip(paths, curves, runs.values(), gaps):
             path.set_data(run.xs[: k + 1, 0], run.xs[: k + 1, 1])
             curve.set_data(np.arange(min(k + 1, len(gap))), gap[: k + 1])
-        return paths + curves
+        while majorant_artists:
+            majorant_artists.pop().remove()
+        if with_majorant:
+            for label, run in runs.items():
+                if run.majorant is not None:
+                    majorant_artists.extend(
+                        _draw_majorant(ax_path, run, k, X, Y, color_of(label))
+                    )
+        return paths + curves + majorant_artists
 
     return fig, draw, n_frames
 
@@ -127,7 +173,9 @@ def plot(problem, trajectories, filename, title, show_constraint=False):
 
 
 def animate(problem, trajectories, filename, title, show_constraint=False, fps=20):
-    fig, draw, n_frames = _figure(problem, trajectories, title, show_constraint)
+    fig, draw, n_frames = _figure(
+        problem, trajectories, title, show_constraint, with_majorant=True
+    )
     anim = FuncAnimation(fig, draw, frames=n_frames, interval=1000 / fps, blit=True)
     anim.save(filename, writer=PillowWriter(fps=fps))
     plt.close(fig)
@@ -145,6 +193,12 @@ if __name__ == "__main__":
     step = 0.02
     title = rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {step}$"
     xs_gd = gradient_descent(problem.grad, x0, step=step, n_iter=n_iter)
+
+    # The GIF shows the majorizer once lipschitz_majorant is written.
+    majorant = lipschitz_majorant(problem)
+    if not implemented(majorant, x0, x0):
+        print("lipschitz_majorant is a stub: newton_mm.gif is drawn without the majorizer.")
+        majorant = None
 
     # All methods use the title's step, except where it would not mean the same
     # thing; those give their step in their label. Adam's step is a distance per
@@ -173,7 +227,10 @@ if __name__ == "__main__":
                 gradient_descent(problem.grad, x0, step=1 / problem.L, n_iter=n_iter),
                 dashed=True,
             ),
-            "MM (η = 1/L)": mm(lipschitz_mm_step(problem), x0, n_iter=n_iter),
+            "MM (η = 1/L)": Run(
+                mm(lipschitz_mm_step(problem), x0, n_iter=n_iter),
+                majorant=majorant,
+            ),
             "Newton (η = 1)": newton(problem.grad, problem.hess, x0, n_iter=n_iter),
         },
         title=title,

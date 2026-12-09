@@ -63,6 +63,19 @@ def lipschitz_mm_step(problem):
     return argmin_majorant
 
 
+def lipschitz_majorant(problem):
+    """Returns majorant(x, x_k) = g(x | x_k), the quadratic Lipschitz majorizer
+    of problem.f at x_k. x is p = (x, y) as for f: two scalars, or two arrays of
+    the same shape (a grid); x_k is an array of shape (2,)."""
+
+    def majorant(x, x_k):
+        # STUB: return f(x_k) + grad(x_k)·(x - x_k) + L/2 * ||x - x_k||^2,
+        # written so that it also works when x is a grid (X, Y).
+        raise NotImplementedError("lipschitz_majorant is a stub")
+
+    return majorant
+
+
 # --- Quadratic: f(x, y) = x² + 10y² -----------------------------------------
 
 
