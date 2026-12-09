@@ -36,3 +36,7 @@ Newton reaches the minimum in one iteration, because f is quadratic. MM minimize
 ![Projected gradient on x + y ≥ 1](projected.gif)
 
 Constraint x + y ≥ 1. The hollow star is the unconstrained minimum, the filled star the constrained one, (10/11, 1/11). The dotted segments go from x_k − η∇f(x_k) to its projection; they are at most 0.05 long, so the inset magnifies the box around the constrained minimum.
+
+## Note
+
+This repository was built with the assistance of an AI.
