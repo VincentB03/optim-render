@@ -21,6 +21,7 @@ COLORS = {
     "Adam": "tab:blue",
     "Newton": "tab:brown",
     "MM": "tab:pink",
+    "Damped Newton": "tab:cyan",
 }
 
 # Resolution of the GIFs: 1200 × 500 pixels for the 12 × 5 inch figure.
@@ -165,12 +166,15 @@ def _draw_paths(ax, problem, runs):
             label=label,
             **_style(run),
         )
-        # A run that leaves the box is drawn up to its first iterate outside,
-        # so that it exits through the frame: past it, its segments would cross
-        # the box back and forth over the other runs.
+        # A segment is drawn if one of its ends is in the box: a run that
+        # leaves the box exits through the frame (and comes back, like Newton
+        # on Rosenbrock). Between two iterates outside, a diverging run would
+        # cross the box back and forth over the other runs: an iterate whose
+        # neighbors are outside too is replaced by NaN, which breaks the line.
         outside = ~_in_box(problem, run.xs)
-        n_drawn = int(np.argmax(outside)) + 1 if outside.any() else len(run.xs)
-        paths.append((path, run.xs[:n_drawn]))
+        hidden = outside & np.r_[True, outside[:-1]] & np.r_[outside[1:], True]
+        xs = np.where(hidden[:, None], np.nan, run.xs)
+        paths.append((path, xs))
         if run.projection_step is not None:
             segments.append(_projection_segments(ax, problem, run))
         ax.plot(*run.xs[0], "o", mfc="white", mec="black", markersize=7, zorder=7)
@@ -315,7 +319,8 @@ class GifWriter(AbstractMovieWriter):
     matplotlib's PillowWriter lets Pillow choose a palette per frame; Pillow
     then cannot store a frame as its difference with the previous one, and the
     GIF is several times larger. Here the palette is pure white plus 255
-    colors chosen on the last frame, which shows every curve. Each pixel takes
+    colors chosen on the first frame, which shows the whole background, and
+    the last one, which shows every curve. Each pixel takes
     the nearest palette color, computed here: Pillow's own mapping is
     approximate and turns the white background light grey."""
 
@@ -330,8 +335,9 @@ class GifWriter(AbstractMovieWriter):
         self.frames.append(np.asarray(frame.convert("RGB")))
 
     def finish(self):
-        last = Image.fromarray(self.frames[-1]).quantize(colors=255, dither=Image.Dither.NONE)
-        palette = np.array([255, 255, 255] + last.getpalette()[: 3 * 255]).reshape(-1, 3)
+        first_and_last = Image.fromarray(np.concatenate([self.frames[0], self.frames[-1]]))
+        chosen = first_and_last.quantize(colors=255, dither=Image.Dither.NONE)
+        palette = np.array([255, 255, 255] + chosen.getpalette()[: 3 * 255]).reshape(-1, 3)
         frames = [self._to_palette(frame, palette) for frame in self.frames]
         frames[0].save(
             self.outfile,
@@ -354,18 +360,32 @@ class GifWriter(AbstractMovieWriter):
         return image
 
 
-def animate(problem, trajectories, filename, title, show_constraint=False, fps=20):
+def log_spaced(n, count):
+    """Iterations to show among 0..n-1 with about count frames: 0, then
+    iterations evenly spaced on a log scale up to n - 1. The first ones are
+    consecutive (rounding merges them), the last ones far apart."""
+    ks = np.geomspace(1, n - 1, count - 1).round().astype(int)
+    return np.unique(np.concatenate([[0], ks]))
+
+
+def animate(
+    problem, trajectories, filename, title, show_constraint=False, fps=20, log_frames=None
+):
+    # log_frames: if given, the GIF shows only about that many iterations,
+    # spaced on a log scale (log_spaced), to keep long runs light. Each frame
+    # still draws every iteration up to its own: the trajectories are unchanged.
     fig, draw, n_frames = _figure(
         problem, trajectories, title, show_constraint, with_majorant=True
     )
-    anim = FuncAnimation(fig, draw, frames=n_frames, interval=1000 / fps, blit=True)
+    frames = range(n_frames) if log_frames is None else log_spaced(n_frames, log_frames)
+    anim = FuncAnimation(fig, draw, frames=frames, interval=1000 / fps, blit=True)
     # dpi given explicitly: by default the GIF takes fig.dpi, which some
     # backends double on high-resolution screens (macOS), and so does its size.
     anim.save(filename, writer=GifWriter(fps=fps), dpi=GIF_DPI)
     plt.close(fig)
 
 
-def render(problem, name, trajectories, **kwargs):
+def render(problem, name, trajectories, log_frames=None, **kwargs):
     plot(problem, trajectories, name + ".png", **kwargs)
-    animate(problem, trajectories, name + ".gif", **kwargs)
+    animate(problem, trajectories, name + ".gif", log_frames=log_frames, **kwargs)
 

@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from functions import PROBLEMS, QUADRATIC, lipschitz_majorant, lipschitz_mm_step
+from functions import PROBLEMS, QUADRATIC, ROSENBROCK, lipschitz_majorant, lipschitz_mm_step
 from helpers import numerical_grad, numerical_hess, problem_params, sample_points
 
 CONSTRAINED = [p for p in PROBLEMS.values() if p.project is not None]
@@ -65,3 +65,13 @@ def test_lipschitz_majorant_touches_f_lies_above_it_and_is_minimized_by_mm_step(
         assert majorant(x_k, x_k) == pytest.approx(problem.f(x_k))  # touches at x_k
         assert np.all(G >= problem.f((X, Y)) - 1e-9)  # lies above f
         assert majorant(step(x_k), x_k) <= G.min() + 1e-9  # minimized at the MM step
+
+
+def test_rosenbrock_l_bounds_the_hessian_on_the_box_and_is_reached_at_its_corners():
+    problem = ROSENBROCK
+    xs = np.linspace(*problem.xlim, 81)
+    ys = np.linspace(*problem.ylim, 81)
+    largest = np.array([[np.linalg.eigvalsh(problem.hess((x, y))).max() for x in xs] for y in ys])
+    assert largest.max() <= problem.L
+    for corner in ((-2.0, -1.0), (2.0, -1.0)):
+        assert np.linalg.eigvalsh(problem.hess(corner)).max() == pytest.approx(problem.L, abs=1)

@@ -2,15 +2,31 @@
 the trajectories the figures draw."""
 
 import numpy as np
+import pytest
 
-from figures import N_ITER, PROJECTED_STEP, PROJECTED_X0, STEP, STEP_SIZES, X0
-from functions import QUADRATIC, lipschitz_mm_step
+from figures import (
+    N_ITER,
+    PROJECTED_STEP,
+    PROJECTED_X0,
+    ROSENBROCK_X0,
+    STEP,
+    STEP_SIZES,
+    X0,
+    rosenbrock_first_order_runs,
+    rosenbrock_mm_runs,
+)
+from functions import QUADRATIC, ROSENBROCK, lipschitz_mm_step
 from methods import gradient_descent, mm, momentum, nesterov, projected_gradient
 
 
 def gap(problem, xs, f_star=None):
     f_star = problem.f_star if f_star is None else f_star
     return problem.f(xs.T) - f_star
+
+
+def in_box(problem, xs):
+    (x0, x1), (y0, y1) = problem.xlim, problem.ylim
+    return (x0 <= xs[:, 0]) & (xs[:, 0] <= x1) & (y0 <= xs[:, 1]) & (xs[:, 1] <= y1)
 
 
 def first_below(values, threshold):
@@ -57,6 +73,45 @@ def test_first_order_momentum_and_nesterov_are_faster_but_not_monotone():
     assert np.all(np.diff(gd) < 0)
     assert np.any(np.diff(heavy_ball) > 0)
     assert np.any(np.diff(nest) > 0)
+
+
+def test_rosenbrock_gd_crawls_momentum_nesterov_adam_converge_newton_is_fastest():
+    problem = ROSENBROCK
+    runs = {label.split(" (")[0]: run for label, run in rosenbrock_first_order_runs().items()}
+    xs = {label: getattr(run, "xs", run) for label, run in runs.items()}
+    values = {label: gap(problem, x) for label, x in xs.items()}
+    # GD: a step slightly above 2 / the largest Hessian eigenvalue at x0, yet
+    # stable (f decreases at every iteration), and still far from the minimum.
+    assert 2 / np.linalg.eigvalsh(problem.hess(ROSENBROCK_X0)).max() == pytest.approx(0.00096, abs=1e-5)
+    assert np.all(np.diff(values["GD"]) <= 0)
+    assert values["GD"][-1] > 1e-2
+    # Momentum and Nesterov bounce across the valley (f is not monotone), and
+    # get within 1e-8 around k = 2000 (2037 and 1935); Adam later (2640).
+    for label in ("Momentum", "Nesterov"):
+        assert np.any(np.diff(values[label]) > 0)
+        assert 1900 <= first_below(values[label], 1e-8) <= 2100
+    assert 2500 <= first_below(values["Adam"], 1e-8) <= 2700
+    # Newton: at the minimum (to machine precision) at k = 7, with one
+    # iterate, x_2, out of the box.
+    assert first_below(values["Newton"], 1e-15) == 7
+    assert list(np.flatnonzero(~in_box(problem, xs["Newton"]))) == [2]
+
+
+def test_rosenbrock_mm_barely_moves_while_damped_newton_converges():
+    problem = ROSENBROCK
+    runs = rosenbrock_mm_runs()
+    xs_mm, xs_newton = runs["MM (L = 5327)"].xs, runs["Damped Newton (Armijo)"].xs
+    assert problem.L == 5327
+    np.testing.assert_allclose(xs_mm[0], ROSENBROCK_X0)
+    f_mm = problem.f(xs_mm.T)
+    assert f_mm[0] == 12.5
+    assert 4 < f_mm[-1] < 4.5  # 4.29 after 3000 iterations
+    # Damped Newton: at the minimum at k = 22, inside the box, and the Hessian
+    # is positive definite at every iterate (the fallback -grad is not used).
+    assert first_below(gap(problem, xs_newton), 1e-15) == 22
+    assert np.all(in_box(problem, xs_newton))
+    for x in xs_newton:
+        assert np.linalg.eigvalsh(problem.hess(x)).min() > 0
 
 
 def test_newton_mm_mm_with_the_lipschitz_majorizer_is_gd_with_step_one_over_l():

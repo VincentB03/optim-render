@@ -72,6 +72,31 @@ def newton(grad, hess, x0, n_iter, step=1.0):
     return np.array(xs)
 
 
+def newton_backtracking(f, grad, hess, x0, n_iter, c=1e-4, shrink=0.5, max_halvings=60):
+    # Damped Newton. Direction d = -H(x_k)^{-1} grad(x_k); step t = 1, shrink,
+    # shrink², ... until the Armijo condition f(x_k + t d) <= f(x_k) + c t grad·d
+    # holds. Away from the minimum, H may not be positive definite and d then
+    # not a descent direction (grad·d >= 0): d = -grad instead. If no step passes
+    # (rounding, at the minimum), x stays: f never increases.
+    xs = [x0]
+    for _ in range(n_iter):
+        x = xs[-1]
+        g = grad(x)
+        d = -np.linalg.solve(hess(x), g)
+        if g @ d >= 0:
+            d = -g
+        f_x, slope = f(x), g @ d
+        t = 1.0
+        for _ in range(max_halvings):
+            if f(x + t * d) <= f_x + c * t * slope:
+                break
+            t *= shrink
+        else:
+            t = 0.0
+        xs.append(x + t * d)
+    return np.array(xs)
+
+
 def mm(argmin_majorant, x0, n_iter):
     # Majorization-minimization: at each step, minimize a function g(. | x_k)
     # that lies above f everywhere and touches it at x_k. Then f(x_{k+1}) <= f(x_k).

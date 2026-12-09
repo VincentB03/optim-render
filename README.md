@@ -35,6 +35,27 @@ On x² + 10y², a gradient step multiplies x by 1 − 2η and y by 1 − 20η. W
 
 Top image (`gd.gif`): gradient descent, heavy-ball momentum and Nesterov (β = 0.9) share the step 0.02. Adam uses 0.1: its step is a distance per coordinate, and at 0.02 it would not reach the minimum in 100 iterations.
 
+## Rosenbrock
+
+![First-order methods and Newton on Rosenbrock](rosenbrock.gif)
+
+In the curved valley of Rosenbrock, gradient descent with a stable step is still far from the minimum after 3000 iterations, momentum, Nesterov and Adam get within 1e-8 of it in 2000 to 2700 iterations, and Newton reaches it in fewer than 10, after one step out of the box.
+
+f(x, y) = (1 − x)² + 100 (y − x²)², from (−1.5, 2.0), over 3000 iterations. GD, momentum and Nesterov (β = 0.9) use η = 0.001, slightly above 2 / the largest Hessian eigenvalue at the start (0.00096); GD still decreases f at every iteration. Adam uses 0.02, Newton 1. What the figure shows:
+
+- GD (the wide pale red line, drawn below the others because every method follows the valley) goes down the valley and around its bend, but stops short of the minimum: f − f* is still above 10⁻² at k = 3000.
+- Momentum and Nesterov first bounce across the valley near the start, then follow it to the minimum, and get below 10⁻⁸ around k = 2000 (f is not monotone).
+- Adam goes down the valley more slowly than them on this run, and gets below 10⁻⁸ around k = 2600.
+- Newton's second iterate is out of the box, below it (its curve leaves the right panel through the top): the quadratic model at x₁ is a poor guide far from it. From x₃ on it stays in the box, and it reaches the minimum, to machine precision, at k = 7.
+
+The GIF shows about 150 of the 3001 iterations, spaced on a log scale (`animate(..., log_frames=150)`): every frame draws all the iterations up to its own.
+
+![Lipschitz MM against damped Newton on Rosenbrock](rosenbrock_mm.gif)
+
+The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327 MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from 12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations.
+
+The gradient of Rosenbrock is not globally Lipschitz: L = 5327 is the largest Hessian eigenvalue on the box, reached at its corners (±2, −1), far from the path. Damped Newton takes the Newton direction and halves the step from 1 until the Armijo condition f(x + t d) ≤ f(x) + 10⁻⁴ t ∇f(x)·d holds; where the Hessian is not positive definite it would take −∇f instead, which never happens on this path. It reaches the minimum at k = 22, along the valley, without leaving the box. The GIF draws, at each frame, the minimizer of the majorizer at the current MM iterate (the pink cross); the level sets of the majorizer, drawn too, are circles of radius about ‖∇f‖/L, too small to see at this scale.
+
 ## Newton and majorization-minimization
 
 ![Newton and MM](newton_mm.gif)

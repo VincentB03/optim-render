@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from functions import QUADRATIC, lipschitz_mm_step
+from functions import QUADRATIC, ROSENBROCK, lipschitz_mm_step
 from helpers import problem_params, sample_points
-from methods import mm, newton
+from methods import mm, newton, newton_backtracking
 
 
 @pytest.mark.parametrize("problem", problem_params())
@@ -22,3 +22,23 @@ def test_newton_reaches_the_minimum_of_the_quadratic_in_one_iteration():
     for x0 in sample_points(problem):
         xs = newton(problem.grad, problem.hess, x0, n_iter=1)
         np.testing.assert_allclose(xs[1], problem.x_star, atol=1e-12)
+
+
+@pytest.mark.parametrize("problem", problem_params())
+def test_damped_newton_decreases_f_at_every_iteration(problem):
+    # The Armijo condition makes f decrease at every step; at the minimum,
+    # where no step passes because of rounding, x stays. Rosenbrock's sample
+    # points include points where the Hessian is not positive definite.
+    for x0 in sample_points(problem, n=20):
+        xs = newton_backtracking(problem.f, problem.grad, problem.hess, x0, n_iter=60)
+        values = problem.f(xs.T)
+        assert np.all(np.diff(values) <= 0)
+        moving = values[:-1] - problem.f_star > 1e-12  # strictly, until converged
+        assert np.all(np.diff(values)[moving] < 0)
+
+
+def test_damped_newton_reaches_the_minimum_of_rosenbrock_from_sample_points():
+    problem = ROSENBROCK
+    for x0 in sample_points(problem, n=20):
+        xs = newton_backtracking(problem.f, problem.grad, problem.hess, x0, n_iter=100)
+        np.testing.assert_allclose(xs[-1], problem.x_star, atol=1e-8)

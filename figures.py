@@ -10,8 +10,17 @@ import sys
 
 import numpy as np
 
-from functions import QUADRATIC, lipschitz_majorant, lipschitz_mm_step
-from methods import adam, gradient_descent, momentum, mm, nesterov, newton, projected_gradient
+from functions import QUADRATIC, ROSENBROCK, lipschitz_majorant, lipschitz_mm_step
+from methods import (
+    adam,
+    gradient_descent,
+    momentum,
+    mm,
+    nesterov,
+    newton,
+    newton_backtracking,
+    projected_gradient,
+)
 from plot import Run, render
 
 # Shared by the figures on the quadratic.
@@ -26,7 +35,9 @@ STEP_SIZES = (0.02, 0.05, 0.09, 0.11)
 
 
 def fig_step_size():
-    """Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the larger step converges faster here even though it zigzags, and just above it the iterates diverge."""
+    """Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the
+    larger step converges faster here even though it zigzags, and just above it the
+    iterates diverge."""
     problem = QUADRATIC
     render(
         problem,
@@ -45,7 +56,8 @@ def fig_step_size():
 
 
 def fig_first_order():
-    """With the same step, momentum and Nesterov get close to the minimum much sooner than gradient descent, but f no longer decreases at every iteration."""
+    """With the same step, momentum and Nesterov get close to the minimum much sooner than
+    gradient descent, but f no longer decreases at every iteration."""
     problem = QUADRATIC
     # All methods use the title's step, except where it would not mean the same
     # thing; those give their step in their label. Adam's step is a distance per
@@ -65,7 +77,8 @@ def fig_first_order():
 
 
 def fig_newton_mm():
-    """Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz majorizer is exactly gradient descent with step 1/L."""
+    """Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz
+    majorizer is exactly gradient descent with step 1/L."""
     problem = QUADRATIC
     render(
         problem,
@@ -88,6 +101,76 @@ def fig_newton_mm():
     )
 
 
+# Rosenbrock figures: start on the far side of the valley's bend.
+ROSENBROCK_X0 = np.array([-1.5, 2.0])
+ROSENBROCK_N_ITER = 3000
+ROSENBROCK_STEP = 0.001  # GD, momentum and Nesterov
+ROSENBROCK_ADAM_STEP = 0.02
+ROSENBROCK_TITLE = r"$f(x, y) = (1 - x)^2 + 100\,(y - x^2)^2$"
+# About 150 frames out of 3001 iterations, on a log scale, for a light GIF.
+ROSENBROCK_FRAMES = 150
+
+
+def rosenbrock_first_order_runs():
+    """The runs of fig_rosenbrock, by label (also used by the tests)."""
+    problem, x0, n_iter, step = ROSENBROCK, ROSENBROCK_X0, ROSENBROCK_N_ITER, ROSENBROCK_STEP
+    return {
+        # Every run follows the valley: GD is drawn wide and below the others,
+        # so that it shows on both sides of the lines that run over it.
+        "GD": Run(gradient_descent(problem.grad, x0, step=step, n_iter=n_iter), under=True),
+        "Momentum": momentum(problem.grad, x0, step=step, beta=0.9, n_iter=n_iter),
+        "Nesterov": nesterov(problem.grad, x0, step=step, beta=0.9, n_iter=n_iter),
+        f"Adam (η = {ROSENBROCK_ADAM_STEP})": adam(
+            problem.grad, x0, step=ROSENBROCK_ADAM_STEP, n_iter=n_iter
+        ),
+        "Newton (η = 1)": newton(problem.grad, problem.hess, x0, n_iter=n_iter),
+    }
+
+
+def fig_rosenbrock():
+    """In the curved valley of Rosenbrock, gradient descent with a stable step is still far
+    from the minimum after 3000 iterations, momentum, Nesterov and Adam get within 1e-8
+    of it in 2000 to 2700 iterations, and Newton reaches it in fewer than 10, after one
+    step out of the box."""
+    # Steps: 0.001 for GD, momentum and Nesterov (slightly above 2 / the
+    # largest Hessian eigenvalue at x0, 0.00096, but GD still decreases f at
+    # every iteration), 0.02 for Adam (a distance per coordinate), 1 for Newton.
+    render(
+        ROSENBROCK,
+        "rosenbrock",
+        rosenbrock_first_order_runs(),
+        title=rf"{ROSENBROCK_TITLE},   $\eta = {ROSENBROCK_STEP}$",
+        log_frames=ROSENBROCK_FRAMES,
+    )
+
+
+def rosenbrock_mm_runs():
+    """The runs of fig_rosenbrock_mm, by label (also used by the tests)."""
+    problem, x0, n_iter = ROSENBROCK, ROSENBROCK_X0, ROSENBROCK_N_ITER
+    return {
+        "MM (L = 5327)": Run(
+            mm(lipschitz_mm_step(problem), x0, n_iter=n_iter),
+            majorant=lipschitz_majorant(problem),
+        ),
+        "Damped Newton (Armijo)": Run(
+            newton_backtracking(problem.f, problem.grad, problem.hess, x0, n_iter=n_iter)
+        ),
+    }
+
+
+def fig_rosenbrock_mm():
+    """The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327
+    MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from
+    12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations."""
+    render(
+        ROSENBROCK,
+        "rosenbrock_mm",
+        rosenbrock_mm_runs(),
+        title=ROSENBROCK_TITLE,
+        log_frames=ROSENBROCK_FRAMES,
+    )
+
+
 # Projected-gradient figure: a step that zigzags, from a feasible point
 # whose first gradient step lands far outside the feasible set.
 PROJECTED_X0 = np.array([-0.5, 2.5])
@@ -95,7 +178,10 @@ PROJECTED_STEP = 0.09
 
 
 def fig_projected():
-    """Projected gradient takes the gradient step, then projects it: its first step lands far outside the constraint and is brought back onto the boundary, and it reaches the constrained minimum in a few iterations, while gradient descent zigzags toward the unconstrained one."""
+    """Projected gradient takes the gradient step, then projects it: its first step lands
+    far outside the constraint and is brought back onto the boundary, and it reaches the
+    constrained minimum in a few iterations, while gradient descent zigzags toward the
+    unconstrained one."""
     problem = QUADRATIC
     x0, step = PROJECTED_X0, PROJECTED_STEP
     # Each method is measured against the minimum of its own problem.
@@ -119,21 +205,33 @@ def fig_projected():
 # Figure name (the function name without "fig_") -> function, in README order.
 FIGURES = {
     f.__name__.removeprefix("fig_"): f
-    for f in (fig_step_size, fig_first_order, fig_newton_mm, fig_projected)
+    for f in (
+        fig_step_size,
+        fig_first_order,
+        fig_rosenbrock,
+        fig_rosenbrock_mm,
+        fig_newton_mm,
+        fig_projected,
+    )
 }
+
+
+def lesson(figure):
+    """The lesson of a figure: its docstring, on one line."""
+    return " ".join(figure.__doc__.split())
 
 
 def main(names):
     if any(name in ("-h", "--help") for name in names):
         print(__doc__)
         for name, f in FIGURES.items():
-            print(f"{name}: {f.__doc__}")
+            print(f"{name}: {lesson(f)}")
         return
     unknown = [name for name in names if name not in FIGURES]
     if unknown:
         sys.exit(f"unknown figure: {', '.join(unknown)}. Figures: {', '.join(FIGURES)}")
     for name in names or FIGURES:
-        print(f"{name}: {FIGURES[name].__doc__}")
+        print(f"{name}: {lesson(FIGURES[name])}")
         FIGURES[name]()
 
 
