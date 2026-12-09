@@ -21,6 +21,29 @@ STEP = 0.02
 QUADRATIC_TITLE = rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {STEP}$"
 
 
+# Steps of the step-size figure, around the convergence bound 2/L = 0.1.
+STEP_SIZES = (0.02, 0.05, 0.09, 0.11)
+
+
+def fig_step_size():
+    """Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the larger step converges faster here even though it zigzags, and just above it the iterates diverge."""
+    problem = QUADRATIC
+    render(
+        problem,
+        "step_size",
+        {
+            # Four runs of the same method: one sequential palette of GD's
+            # color, light for the smallest step, dark for the largest.
+            f"GD (η = {step})": Run(
+                gradient_descent(problem.grad, X0, step=step, n_iter=40),
+                shade=i / (len(STEP_SIZES) - 1),
+            )
+            for i, step in enumerate(STEP_SIZES)
+        },
+        title=r"$f(x, y) = x^2 + 10y^2$,   gradient descent converges if $\eta < 2/L = 0.1$",
+    )
+
+
 def fig_first_order():
     """With the same step, momentum and Nesterov get close to the minimum much sooner than gradient descent, but f no longer decreases at every iteration."""
     problem = QUADRATIC
@@ -91,7 +114,8 @@ def fig_projected():
 
 # Figure name (the function name without "fig_") -> function, in README order.
 FIGURES = {
-    f.__name__.removeprefix("fig_"): f for f in (fig_first_order, fig_newton_mm, fig_projected)
+    f.__name__.removeprefix("fig_"): f
+    for f in (fig_step_size, fig_first_order, fig_newton_mm, fig_projected)
 }
 
 

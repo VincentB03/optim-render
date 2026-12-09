@@ -2,13 +2,15 @@
 in figures.py."""
 
 from dataclasses import dataclass
+from io import BytesIO
 from typing import Callable, Optional
 
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation, PillowWriter
-from matplotlib.colors import LogNorm
+from matplotlib.animation import AbstractMovieWriter, FuncAnimation
+from matplotlib.colors import LogNorm, to_rgb
 from matplotlib.patches import Rectangle
+from PIL import Image
 
 
 # One fixed color per method, the same in every figure.
@@ -21,6 +23,9 @@ COLORS = {
     "Newton": "tab:brown",
     "MM": "tab:pink",
 }
+
+# Resolution of the GIFs: 1200 × 500 pixels for the 12 × 5 inch figure.
+GIF_DPI = 100
 
 # Smallest gap drawn on the log axis of the right panel.
 GAP_FLOOR = 1e-16
@@ -45,6 +50,10 @@ class Run:
     # Wider, translucent line drawn below the others, so that a line running
     # over it (GD before it reaches the constraint) stays visible.
     under: bool = False
+    # For several runs of one method (GD with different steps): a number in
+    # [0, 1] that picks the run's color in a sequential palette of the method's
+    # color, from light (0) to dark (1). None: the method's color.
+    shade: Optional[float] = None
 
 
 # Levels of g(. | x_k) drawn by animate(): g_min + MAJORANT_LEVELS * (f(x_k) - g_min).
@@ -52,9 +61,19 @@ class Run:
 MAJORANT_LEVELS = np.array([0.1, 0.3, 0.6, 1.0, 1.6])
 
 
-def color_of(label):
+def color_of(label, shade=None):
     # The method name is the part before " (": "GD (unconstrained)" is red like "GD".
-    return COLORS[label.split(" (")[0]]
+    color = np.array(to_rgb(COLORS[label.split(" (")[0]]))
+    if shade is None:
+        return tuple(color)
+    # Sequential palette of one hue: the method's color mixed with white for
+    # shade < 0.5, with black for shade > 0.5. The ends stop short of white
+    # and black so that every run stays visible on the level sets.
+    white, black = np.ones(3), np.zeros(3)
+    light, dark = 0.6 * white + 0.4 * color, 0.55 * color + 0.45 * black
+    if shade <= 0.5:
+        return tuple(light + (color - light) * shade / 0.5)
+    return tuple(color + (dark - color) * (shade - 0.5) / 0.5)
 
 
 def draw_feasible_set(ax, problem, X, Y):
@@ -91,6 +110,12 @@ def _projection_segments(ax, problem, run):
     points = np.stack([z, xs[1:], gaps], axis=1).reshape(-1, 2)
     (line,) = ax.plot([], [], ":", color="darkgreen", lw=1.2, zorder=6.5)
     return line, points
+
+
+def _in_box(problem, xs):
+    # For each iterate, whether it lies in the plotting box.
+    (x0, x1), (y0, y1) = problem.xlim, problem.ylim
+    return (x0 <= xs[:, 0]) & (xs[:, 0] <= x1) & (y0 <= xs[:, 1]) & (xs[:, 1] <= y1)
 
 
 def _draw_landscape(ax, problem, xlim, ylim, show_constraint, n_levels):
@@ -131,7 +156,7 @@ def _draw_paths(ax, problem, runs):
     # Empty trajectory lines (and projection segments) on ax, for draw(k) to fill.
     paths, segments = [], []
     for label, run in runs.items():
-        color = color_of(label)
+        color = color_of(label, run.shade)
         (path,) = ax.plot(
             [],
             [],
@@ -141,7 +166,12 @@ def _draw_paths(ax, problem, runs):
             label=label,
             **_style(run),
         )
-        paths.append((path, run))
+        # A run that leaves the box is drawn up to its first iterate outside,
+        # so that it exits through the frame: past it, its segments would cross
+        # the box back and forth over the other runs.
+        outside = ~_in_box(problem, run.xs)
+        n_drawn = int(np.argmax(outside)) + 1 if outside.any() else len(run.xs)
+        paths.append((path, run.xs[:n_drawn]))
         if run.projection_step is not None:
             segments.append(_projection_segments(ax, problem, run))
         ax.plot(*run.xs[0], "o", mfc="white", mec="black", markersize=7, zorder=7)
@@ -189,15 +219,19 @@ def _figure(problem, trajectories, title, show_constraint, zoom=None, with_major
         # Floor at machine precision: an exact 0 (Newton) or a tiny negative gap
         # from rounding could not be drawn on a log axis.
         gap = np.maximum(problem.f(run.xs.T) - f_star, GAP_FLOOR)
-        (curve,) = ax_gap.plot([], [], color=color_of(label), **_style(run))
-        curves.append((curve, gap))
+        (curve,) = ax_gap.plot([], [], color=color_of(label, run.shade), **_style(run))
+        curves.append((curve, gap, _in_box(problem, run.xs)))
 
     # The curves start empty, so the axis limits are set from the full data.
     n_frames = max(len(run.xs) for run in runs.values())
-    all_gaps = np.concatenate([gap for _, gap in curves])
+    all_gaps = np.concatenate([gap for _, gap, _ in curves])
+    # The top of the axis is set by the iterates inside the left panel's box
+    # only: a run that leaves the box (and diverges) leaves the right panel
+    # through its top too, and its curve is cut there.
+    gaps_in_box = np.concatenate([gap[inside] for _, gap, inside in curves])
     # A one-iteration margin on each side keeps a drop at k = 0 (Newton) off the axis.
     ax_gap.set_xlim(-1, n_frames)
-    ax_gap.set_ylim(all_gaps.min() / 3, all_gaps.max() * 3)
+    ax_gap.set_ylim(all_gaps.min() / 3, gaps_in_box.max() * 3)
 
     for ax in (ax_path, ax_gap):
         ax.spines[["top", "right"]].set_visible(False)
@@ -207,9 +241,9 @@ def _figure(problem, trajectories, title, show_constraint, zoom=None, with_major
     majorant_artists = []  # drawn at the previous frame, removed at the next one
 
     def draw(k):
-        for path, run in paths:
-            path.set_data(run.xs[: k + 1, 0], run.xs[: k + 1, 1])
-        for curve, gap in curves:
+        for path, xs in paths:
+            path.set_data(xs[: k + 1, 0], xs[: k + 1, 1])
+        for curve, gap, _ in curves:
             curve.set_data(np.arange(min(k + 1, len(gap))), gap[: k + 1])
         for line, points in segments:
             # Iterations 0..k-1 produced x_1..x_k: 3 rows per segment (start, end, gap).
@@ -220,11 +254,11 @@ def _figure(problem, trajectories, title, show_constraint, zoom=None, with_major
             for label, run in runs.items():
                 if run.majorant is not None:
                     majorant_artists.extend(
-                        _draw_majorant(ax_path, run, k, X, Y, color_of(label))
+                        _draw_majorant(ax_path, run, k, X, Y, color_of(label, run.shade))
                     )
         return (
             [path for path, _ in paths]
-            + [curve for curve, _ in curves]
+            + [curve for curve, _, _ in curves]
             + [line for line, _ in segments]
             + majorant_artists
         )
@@ -239,12 +273,59 @@ def plot(problem, trajectories, filename, title, show_constraint=False, zoom=Non
     plt.close(fig)
 
 
+class GifWriter(AbstractMovieWriter):
+    """Writes a GIF whose frames all share one palette.
+
+    matplotlib's PillowWriter lets Pillow choose a palette per frame; Pillow
+    then cannot store a frame as its difference with the previous one, and the
+    GIF is several times larger. Here the palette is pure white plus 255
+    colors chosen on the last frame, which shows every curve. Each pixel takes
+    the nearest palette color, computed here: Pillow's own mapping is
+    approximate and turns the white background light grey."""
+
+    def setup(self, fig, outfile, dpi=None):
+        super().setup(fig, outfile, dpi=dpi)
+        self.frames = []
+
+    def grab_frame(self, **savefig_kwargs):
+        buf = BytesIO()
+        self.fig.savefig(buf, **{**savefig_kwargs, "format": "rgba", "dpi": self.dpi})
+        frame = Image.frombuffer("RGBA", self.frame_size, buf.getbuffer(), "raw", "RGBA", 0, 1)
+        self.frames.append(np.asarray(frame.convert("RGB")))
+
+    def finish(self):
+        last = Image.fromarray(self.frames[-1]).quantize(colors=255, dither=Image.Dither.NONE)
+        palette = np.array([255, 255, 255] + last.getpalette()[: 3 * 255]).reshape(-1, 3)
+        frames = [self._to_palette(frame, palette) for frame in self.frames]
+        frames[0].save(
+            self.outfile,
+            save_all=True,
+            append_images=frames[1:],
+            duration=int(1000 / self.fps),
+            loop=0,
+        )
+
+    @staticmethod
+    def _to_palette(frame, palette):
+        # Nearest palette color for each distinct color of the frame, then
+        # for each pixel. Colors are packed into one integer for np.unique.
+        packed = frame.astype(np.int32) @ np.array([1 << 16, 1 << 8, 1])
+        colors, inverse = np.unique(packed.ravel(), return_inverse=True)
+        rgb = np.stack([colors >> 16, (colors >> 8) & 255, colors & 255], axis=1)
+        nearest = ((rgb[:, None, :] - palette[None, :, :]) ** 2).sum(axis=2).argmin(axis=1)
+        image = Image.fromarray(nearest[inverse].reshape(frame.shape[:2]).astype(np.uint8), "P")
+        image.putpalette(palette.ravel().tolist())
+        return image
+
+
 def animate(problem, trajectories, filename, title, show_constraint=False, zoom=None, fps=20):
     fig, draw, n_frames = _figure(
         problem, trajectories, title, show_constraint, zoom, with_majorant=True
     )
     anim = FuncAnimation(fig, draw, frames=n_frames, interval=1000 / fps, blit=True)
-    anim.save(filename, writer=PillowWriter(fps=fps))
+    # dpi given explicitly: by default the GIF takes fig.dpi, which some
+    # backends double on high-resolution screens (macOS), and so does its size.
+    anim.save(filename, writer=GifWriter(fps=fps), dpi=GIF_DPI)
     plt.close(fig)
 
 

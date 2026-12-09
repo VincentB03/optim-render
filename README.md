@@ -23,6 +23,14 @@ pytest
 - `figures.py`: the figures of this README, one function per figure; its docstring states the lesson of the figure.
 - `tests/`: derivatives against finite differences, KKT conditions, projection, MM decrease, Newton on the quadratic, and the lessons stated by the figures (`test_figures.py`).
 
+## Step size
+
+![Gradient descent with four steps](step_size.gif)
+
+Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the larger step converges faster here even though it zigzags, and just above it the iterates diverge.
+
+On x² + 10y², a gradient step multiplies x by 1 − 2η and y by 1 − 20η. With η = 0.05 = 1/L, y is 0 after one step, and x then shrinks by 0.9 per iteration. With η = 0.09, y changes sign at every iteration but shrinks by 0.8, and x by 0.82: the fastest of the four, with a gap of 1e-6 after 40 iterations. With η = 0.11, y is multiplied by −1.2: the iterates leave the box at k = 4, and their curve leaves the right panel through its top. The four runs are GD, in shades of its red, darker for larger steps.
+
 ## First-order methods
 
 Top image (`gd.gif`): gradient descent, heavy-ball momentum and Nesterov (β = 0.9) share the step 0.02. Adam uses 0.1: its step is a distance per coordinate, and at 0.02 it would not reach the minimum in 100 iterations.
