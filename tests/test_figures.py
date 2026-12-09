@@ -1,10 +1,13 @@
 """The lessons the figures state (docstrings of figures.py, README), checked on
 the trajectories the figures draw."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from figures import (
+    FIGURES,
     KL_STEP0,
     N_ITER,
     PROJECTED_STEP,
@@ -14,11 +17,13 @@ from figures import (
     STEP_SIZES,
     X0,
     kl_runs,
+    lesson,
     rosenbrock_first_order_runs,
     rosenbrock_mm_runs,
 )
 from functions import KL, KL_W, QUADRATIC, ROSENBROCK, lipschitz_mm_step
 from methods import (
+    adam,
     gradient_descent,
     mm,
     momentum,
@@ -68,6 +73,15 @@ def test_step_size_the_larger_convergent_step_converges_faster():
     assert final[0] > final[1] > final[2]
     xs = gradient_descent(problem.grad, X0, step=0.09, n_iter=40)
     assert np.all(xs[1:, 1] * xs[:-1, 1] < 0)  # y changes sign at every iteration
+    assert 1e-6 < final[2] < 2e-6  # "a gap of 1e-6 after 40 iterations"
+    # A step multiplies x by 1 - 2η and y by 1 - 20η.
+    for step, (rate_x, rate_y) in {0.05: (0.9, 0.0), 0.09: (0.82, -0.8), 0.11: (0.78, -1.2)}.items():
+        x1 = gradient_descent(problem.grad, X0, step=step, n_iter=1)[1]
+        np.testing.assert_allclose(x1, X0 * (rate_x, rate_y), atol=1e-15)
+    # η = 0.05 = 1/L: y is 0 after one step. η = 0.11: out of the box at k = 4.
+    assert gradient_descent(problem.grad, X0, step=0.05, n_iter=1)[1, 1] == 0
+    xs = gradient_descent(problem.grad, X0, step=0.11, n_iter=40)
+    assert int(np.argmax(~in_box(problem, xs))) == 4
 
 
 def test_first_order_momentum_and_nesterov_are_faster_but_not_monotone():
@@ -75,10 +89,14 @@ def test_first_order_momentum_and_nesterov_are_faster_but_not_monotone():
     gd = gap(problem, gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER))
     heavy_ball = gap(problem, momentum(problem.grad, X0, step=STEP, beta=0.9, n_iter=N_ITER))
     nest = gap(problem, nesterov(problem.grad, X0, step=STEP, beta=0.9, n_iter=N_ITER))
-    # "Much sooner": at most 60 % of the iterations of GD to get below 1e-2
-    # (79 for GD, 40 for momentum, 25 for Nesterov).
-    assert first_below(heavy_ball, 1e-2) <= 0.6 * first_below(gd, 1e-2)
-    assert first_below(nest, 1e-2) <= 0.6 * first_below(gd, 1e-2)
+    # "Much sooner": 79 iterations for GD to get below 1e-2, 40 for momentum,
+    # 25 for Nesterov.
+    assert [first_below(v, 1e-2) for v in (gd, heavy_ball, nest)] == [79, 40, 25]
+    # Adam's step is a distance per coordinate: at 0.02, it would not reach
+    # the minimum in 100 iterations (it moves by at most about 0.02 a step).
+    slow_adam = adam(problem.grad, X0, step=0.02, n_iter=N_ITER)
+    assert np.abs(np.diff(slow_adam, axis=0)).max() <= 0.021
+    assert np.linalg.norm(slow_adam[-1] - problem.x_star) > 0.8  # ends at (0.84, 0.14)
     assert np.all(np.diff(gd) < 0)
     assert np.any(np.diff(heavy_ball) > 0)
     assert np.any(np.diff(nest) > 0)
@@ -94,6 +112,7 @@ def test_rosenbrock_gd_crawls_momentum_nesterov_adam_converge_newton_is_fastest(
     assert 2 / np.linalg.eigvalsh(problem.hess(ROSENBROCK_X0)).max() == pytest.approx(0.00096, abs=1e-5)
     assert np.all(np.diff(values["GD"]) <= 0)
     assert values["GD"][-1] > 1e-2
+    assert xs["GD"][-1, 0] > 0  # past the bend of the valley, at x = 0
     # Momentum and Nesterov bounce across the valley (f is not monotone), and
     # get within 1e-8 around k = 2000 (2037 and 1935); Adam later (2640).
     for label in ("Momentum", "Nesterov"):
@@ -104,6 +123,7 @@ def test_rosenbrock_gd_crawls_momentum_nesterov_adam_converge_newton_is_fastest(
     # iterate, x_2, out of the box.
     assert first_below(values["Newton"], 1e-15) == 7
     assert list(np.flatnonzero(~in_box(problem, xs["Newton"]))) == [2]
+    assert xs["Newton"][2, 1] < problem.ylim[0]  # below the box
 
 
 def test_rosenbrock_mm_barely_moves_while_damped_newton_converges():
@@ -195,6 +215,18 @@ def test_kl_mm_stays_positive_while_projected_gradient_reaches_the_boundary_fast
     assert starts[:, 1].min() == pytest.approx(-1.89, abs=0.01)
     # About three times faster: 25 against 77 iterations to 1e-6, 52 against
     # 147 to 1e-12.
+    assert (first_below(pg_gap, 1e-6), first_below(mm_gap, 1e-6)) == (25, 77)
     for threshold in (1e-6, 1e-12):
         ratio = first_below(mm_gap, threshold) / first_below(pg_gap, threshold)
         assert 2.5 <= ratio <= 3.5
+
+
+def test_readme_states_the_lesson_of_each_figure_under_its_gif():
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    lines = readme.splitlines()
+    gifs = [i for i, line in enumerate(lines) if line.startswith("![") and line.endswith(".gif)")]
+    assert len(gifs) == len(FIGURES)
+    # In the order of FIGURES, each GIF followed by a blank line and its lesson.
+    for i, figure in zip(gifs, FIGURES.values()):
+        assert lines[i + 1] == ""
+        assert lines[i + 2] == lesson(figure)

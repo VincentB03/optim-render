@@ -138,3 +138,20 @@ def test_kl_constraint_is_active_at_the_minimizer():
     assert h[1] == 0 and h[0] == pytest.approx(1.80, abs=0.005)
     assert KL.grad(h)[1] == pytest.approx(1.89, abs=0.005)
     assert h[0] == pytest.approx(KL_V.sum() / KL_W[:, 0].sum(), rel=1e-14)
+
+
+@pytest.mark.parametrize("problem", problem_params([QUADRATIC, ROSENBROCK]))
+def test_lipschitz_majorant_level_sets_are_circles_of_radius_sqrt_c_grad_over_l(problem):
+    # g(x | x_k) = g_min + L/2 ||x - x_{k+1}||², with g_min = f(x_k) - ||∇f||²/2L.
+    # Its level g_min + c (f(x_k) - g_min), drawn by animate(), is the circle
+    # around x_{k+1} of radius sqrt(c) ||∇f(x_k)|| / L.
+    majorant, step = lipschitz_majorant(problem), lipschitz_mm_step(problem)
+    for x_k in sample_points(problem, n=5):
+        center = step(x_k)
+        g_min = majorant(center, x_k)
+        radius_1 = np.linalg.norm(problem.grad(x_k)) / problem.L
+        for c in (0.1, 1.0, 1.6):
+            for angle in np.linspace(0, 2 * np.pi, 7):
+                x = center + np.sqrt(c) * radius_1 * np.array([np.cos(angle), np.sin(angle)])
+                level = g_min + c * (problem.f(x_k) - g_min)
+                assert majorant(x, x_k) == pytest.approx(level, rel=1e-9)

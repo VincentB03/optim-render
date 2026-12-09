@@ -1,10 +1,8 @@
 [![tests](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml/badge.svg)](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml)
 
-![First-order methods on f(x, y) = x² + 10y²](gd.gif)
-
 # optim-render
 
-Trajectories of several optimization methods on f(x, y) = x² + 10y², starting from (2.5, 1.5), over 100 iterations.
+Trajectories of optimization methods on problems in two variables: a quadratic, Rosenbrock's function, and a positive Poisson regression. Each figure comes as a PNG and a GIF, and states one lesson, in the sentence under its GIF.
 
 Each figure has two panels. On the left, the trajectories over the level sets of f: the white circle is the starting point, the black star the minimum, and the feasible set, when there is one, is shaded blue. On the right, f(x_k) − f* against k, on a log scale. Gaps below 10⁻¹⁶ are drawn at 10⁻¹⁶, machine precision: when a curve reaches it, a grey dotted line marks that level. Each method keeps the same color in every figure.
 
@@ -19,11 +17,11 @@ pytest
 
 ## Code
 
-- `functions.py`: test problems. A `Problem` holds f, its gradient and Hessian, the Lipschitz constant L of the gradient, the minimizer and minimum, the plotting box, and optionally a projection onto a feasible set with the constrained minimizer. Three problems: `quadratic` (x² + 10y², with the constraint x + y ≥ 1), `rosenbrock` (a = 1, b = 100) and `kl` (a Poisson regression on h ≥ 0, below). L and the unconstrained minimizer are optional: `kl` has neither.
-- `methods.py`: the methods. Each returns the array of iterates.
-- `plot.py`: the plotting library (two-panel figures and GIFs). A `Run` is a trajectory with drawing options (dashed, drawn below, projection segments, majorizer).
-- `figures.py`: the figures of this README, one function per figure; its docstring states the lesson of the figure.
-- `tests/`: derivatives against finite differences, KKT conditions, projection, MM decrease, Newton on the quadratic, and the lessons stated by the figures (`test_figures.py`).
+- `functions.py`: test problems. A `Problem` holds f, its gradient and Hessian, the plotting box, and when they exist the Lipschitz constant L of the gradient, the unconstrained minimizer and minimum, and a projection onto a feasible set with the constrained minimizer. Three problems: `quadratic` (x² + 10y², with the constraint x + y ≥ 1), `rosenbrock` (a = 1, b = 100) and `kl` (a Poisson regression on h ≥ 0, with its MM update and majorizer).
+- `methods.py`: the methods. Each returns the array of iterates: gradient descent, momentum, Nesterov, Adam, Newton, damped Newton (Armijo backtracking), MM, projected gradient with a fixed step or with Armijo backtracking.
+- `plot.py`: the plotting library (two-panel figures and GIFs). A `Run` is a trajectory with drawing options (dashed, drawn below, shade of its method's color, projection segments, majorizer). `animate(..., log_frames=n)` shows only about n iterations, spaced on a log scale, for long runs.
+- `figures.py`: the figures of this README, one function per figure; its docstring states the lesson of the figure, the sentence under each GIF below.
+- `tests/`: derivatives against finite differences, majorizers, KKT conditions, projections, monotone decrease of MM and of the backtracking methods, and every claim the figures and this README make about their runs (`test_figures.py`).
 
 ## Step size
 
@@ -35,9 +33,15 @@ On x² + 10y², a gradient step multiplies x by 1 − 2η and y by 1 − 20η. W
 
 ## First-order methods
 
-Top image (`gd.gif`): gradient descent, heavy-ball momentum and Nesterov (β = 0.9) share the step 0.02. Adam uses 0.1: its step is a distance per coordinate, and at 0.02 it would not reach the minimum in 100 iterations.
+![First-order methods on f(x, y) = x² + 10y²](gd.gif)
+
+With the same step, momentum and Nesterov get close to the minimum much sooner than gradient descent, but f no longer decreases at every iteration.
+
+From (2.5, 1.5), over 100 iterations. Gradient descent, heavy-ball momentum and Nesterov (β = 0.9) share the step 0.02. Adam uses 0.1: its step is a distance per coordinate, and at 0.02 it would not reach the minimum in 100 iterations. f − f* gets below 10⁻² at k = 79 for GD, 40 for momentum and 25 for Nesterov; momentum and Nesterov overshoot the minimum and come back, so their curves go up and down, while GD's goes down at every iteration.
 
 ## Rosenbrock
+
+### First-order methods and Newton
 
 ![First-order methods and Newton on Rosenbrock](rosenbrock.gif)
 
@@ -52,15 +56,19 @@ f(x, y) = (1 − x)² + 100 (y − x²)², from (−1.5, 2.0), over 3000 iterati
 
 The GIF shows about 150 of the 3001 iterations, spaced on a log scale (`animate(..., log_frames=150)`): every frame draws all the iterations up to its own.
 
+### Lipschitz MM against damped Newton
+
 ![Lipschitz MM against damped Newton on Rosenbrock](rosenbrock_mm.gif)
 
 The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327 MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from 12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations.
 
-The gradient of Rosenbrock is not globally Lipschitz: L = 5327 is the largest Hessian eigenvalue on the box, reached at its corners (±2, −1), far from the path. Damped Newton takes the Newton direction and halves the step from 1 until the Armijo condition f(x + t d) ≤ f(x) + 10⁻⁴ t ∇f(x)·d holds; where the Hessian is not positive definite it would take −∇f instead, which never happens on this path. It reaches the minimum at k = 22, along the valley, without leaving the box. The GIF draws, at each frame, the minimizer of the majorizer at the current MM iterate (the pink cross); the level sets of the majorizer, drawn too, are circles of radius about ‖∇f‖/L, too small to see at this scale.
+With the Lipschitz majorizer, MM is gradient descent with step 1/L (see Newton and majorization-minimization, below). The gradient of Rosenbrock is not globally Lipschitz: L = 5327 is the largest Hessian eigenvalue on the box, reached at its corners (±2, −1), far from the path. Damped Newton takes the Newton direction and halves the step from 1 until the Armijo condition f(x + t d) ≤ f(x) + 10⁻⁴ t ∇f(x)·d holds; where the Hessian is not positive definite it would take −∇f instead, which never happens on this path. It reaches the minimum at k = 22, along the valley, without leaving the box. The GIF draws, at each frame, the minimizer of the majorizer at the current MM iterate (the pink cross); the level sets of the majorizer, drawn too, are circles of radius about ‖∇f‖/L, too small to see at this scale.
 
 ## Newton and majorization-minimization
 
 ![Newton and MM](newton_mm.gif)
+
+Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz majorizer is exactly gradient descent with step 1/L.
 
 Newton reaches the minimum in one iteration, because f is quadratic. MM minimizes, at each step, the majorizer g(x | x_k) = f(x_k) + ∇f(x_k)·(x − x_k) + L/2 ‖x − x_k‖², with L = 20: this is gradient descent with step 1/L, and the dashed red line (GD with step 1/L) runs exactly over the pink one (MM). The GIF draws the level sets of g(· | x_k) around the current MM iterate, and its minimizer.
 
