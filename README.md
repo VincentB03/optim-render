@@ -1,3 +1,5 @@
+[![tests](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml/badge.svg)](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml)
+
 ![First-order methods on f(x, y) = x² + 10y²](gd.gif)
 
 # optim-render
