@@ -33,6 +33,9 @@ class Run:
     xs: np.ndarray
     # Measure f(x_k) - f* against the constrained minimum instead of the unconstrained one.
     constrained: bool = False
+    # Dashed line, drawn above the solid ones so that a solid line it coincides
+    # with still shows between the dashes.
+    dashed: bool = False
 
 
 def color_of(label):
@@ -81,15 +84,18 @@ def _figure(problem, trajectories, title, show_constraint):
     paths, curves, gaps = [], [], []
     for label, run in runs.items():
         color = color_of(label)
+        # Dashed lines have long gaps and no markers, so what lies below shows through.
+        style = dict(ls=(0, (5, 4)), zorder=5) if run.dashed else dict(ls="-", zorder=4)
+        marker = None if run.dashed else "o"
         (path,) = ax_path.plot(
-            [], [], "o-", color=color, lw=1.5, markersize=2.5, label=label, zorder=4
+            [], [], marker=marker, color=color, lw=1.5, markersize=2.5, label=label, **style
         )
         ax_path.plot(*run.xs[0], "o", mfc="white", mec="black", markersize=7, zorder=7)
         f_star = problem.f_star_constrained if run.constrained else problem.f_star
         # Floor at machine precision: an exact 0 (Newton) or a tiny negative gap
         # from rounding could not be drawn on a log axis.
         gap = np.maximum(problem.f(run.xs.T) - f_star, GAP_FLOOR)
-        (curve,) = ax_gap.plot([], [], color=color, lw=1.5)
+        (curve,) = ax_gap.plot([], [], color=color, lw=1.5, **style)
         paths.append(path)
         curves.append(curve)
         gaps.append(gap)
@@ -140,7 +146,10 @@ if __name__ == "__main__":
     title = rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {step}$"
     xs_gd = gradient_descent(problem.grad, x0, step=step, n_iter=n_iter)
 
-    # Methods whose step differs from the title's give it in their label.
+    # All methods use the title's step, except where it would not mean the same
+    # thing; those give their step in their label. Adam's step is a distance per
+    # coordinate (the gradient is normalized): at 0.02 it would move at most
+    # 2 units in 100 iterations and never reach the minimum.
     render(
         problem,
         "gd",
@@ -158,6 +167,12 @@ if __name__ == "__main__":
         "newton_mm",
         {
             "GD": xs_gd,
+            # With the Lipschitz majorizer, MM is exactly GD with step 1/L: the
+            # dashed red line runs over the pink one.
+            "GD (η = 1/L)": Run(
+                gradient_descent(problem.grad, x0, step=1 / problem.L, n_iter=n_iter),
+                dashed=True,
+            ),
             "MM (η = 1/L)": mm(lipschitz_mm_step(problem), x0, n_iter=n_iter),
             "Newton (η = 1)": newton(problem.grad, problem.hess, x0, n_iter=n_iter),
         },
