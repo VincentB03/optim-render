@@ -21,8 +21,6 @@ pytest
 - `plot.py`: figures and GIFs. A `Run` is a trajectory with drawing options (dashed, drawn below, projection segments, majorizer).
 - `tests/`: derivatives against finite differences, KKT conditions, projection, MM decrease, Newton on the quadratic.
 
-Some functions are stubs that raise `NotImplementedError`; their tests are marked xfail until they are written. Until `lipschitz_majorant` is written, `newton_mm.gif` is drawn without the majorizer.
-
 ## First-order methods
 
 Top image (`gd.gif`): gradient descent, heavy-ball momentum and Nesterov (β = 0.9) share the step 0.02. Adam uses 0.1: its step is a distance per coordinate, and at 0.02 it would not reach the minimum in 100 iterations.

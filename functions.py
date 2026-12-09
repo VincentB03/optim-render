@@ -69,9 +69,11 @@ def lipschitz_majorant(problem):
     the same shape (a grid); x_k is an array of shape (2,)."""
 
     def majorant(x, x_k):
-        # STUB: return f(x_k) + grad(x_k)·(x - x_k) + L/2 * ||x - x_k||^2,
-        # written so that it also works when x is a grid (X, Y).
-        raise NotImplementedError("lipschitz_majorant is a stub")
+        # f(x_k) + grad(x_k)·(x - x_k) + L/2 * ||x - x_k||^2, written coordinate
+        # by coordinate so that it also works when x is a grid (X, Y).
+        g = problem.grad(x_k)
+        dx, dy = x[0] - x_k[0], x[1] - x_k[1]
+        return problem.f(x_k) + g[0] * dx + g[1] * dy + problem.L / 2 * (dx**2 + dy**2)
 
     return majorant
 
@@ -114,18 +116,23 @@ QUADRATIC = Problem(
 
 
 def rosenbrock_f(p, a=1.0, b=100.0):
-    # STUB: return (a - x)**2 + b * (y - x**2)**2. Must work on grids like quadratic_f.
-    raise NotImplementedError("rosenbrock_f is a stub")
+    x, y = p
+    return (a - x) ** 2 + b * (y - x**2) ** 2
 
 
 def rosenbrock_grad(p, a=1.0, b=100.0):
-    # STUB: return np.array([df/dx, df/dy]).
-    raise NotImplementedError("rosenbrock_grad is a stub")
+    x, y = p
+    return np.array([-2 * (a - x) - 4 * b * x * (y - x**2), 2 * b * (y - x**2)])
 
 
 def rosenbrock_hess(p, a=1.0, b=100.0):
-    # STUB: return the 2×2 Hessian as an np.array.
-    raise NotImplementedError("rosenbrock_hess is a stub")
+    x, y = p
+    return np.array(
+        [
+            [2 - 4 * b * (y - x**2) + 8 * b * x**2, -4 * b * x],
+            [-4 * b * x, 2 * b],
+        ]
+    )
 
 
 ROSENBROCK = Problem(

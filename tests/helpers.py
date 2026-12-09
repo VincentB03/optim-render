@@ -1,26 +1,15 @@
-"""Shared test tools: stub marker, problem parameters, finite differences."""
+"""Shared test tools: problem parameters, sample points, finite differences."""
 
 import numpy as np
 import pytest
 
 from functions import PROBLEMS
 
-# Problems whose f, grad and hess are still stubs. Remove a name once written:
-# its tests then run normally.
-STUBBED = {"rosenbrock"}
-
-# A test on a stub fails with NotImplementedError: count it as an expected
-# failure. Any other error (a wrong formula) still fails the test.
-STUB = pytest.mark.xfail(raises=NotImplementedError, reason="stub not written yet")
-
 
 def problem_params(problems=None):
-    # One pytest parameter per problem, named after it, marked xfail while stubbed.
+    # One pytest parameter per problem, named after it.
     problems = PROBLEMS.values() if problems is None else problems
-    return [
-        pytest.param(p, id=p.name, marks=STUB if p.name in STUBBED else ())
-        for p in problems
-    ]
+    return [pytest.param(p, id=p.name) for p in problems]
 
 
 def sample_points(problem, n=8, seed=0):

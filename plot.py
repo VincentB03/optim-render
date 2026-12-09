@@ -54,15 +54,6 @@ class Run:
 MAJORANT_LEVELS = np.array([0.1, 0.3, 0.6, 1.0, 1.6])
 
 
-def implemented(fn, *args):
-    # False while fn is a stub that raises NotImplementedError.
-    try:
-        fn(*args)
-    except NotImplementedError:
-        return False
-    return True
-
-
 def color_of(label):
     # The method name is the part before " (": "GD (unconstrained)" is red like "GD".
     return COLORS[label.split(" (")[0]]
@@ -272,12 +263,6 @@ if __name__ == "__main__":
     title = rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {step}$"
     xs_gd = gradient_descent(problem.grad, x0, step=step, n_iter=n_iter)
 
-    # The GIF shows the majorizer once lipschitz_majorant is written.
-    majorant = lipschitz_majorant(problem)
-    if not implemented(majorant, x0, x0):
-        print("lipschitz_majorant is a stub: newton_mm.gif is drawn without the majorizer.")
-        majorant = None
-
     # All methods use the title's step, except where it would not mean the same
     # thing; those give their step in their label. Adam's step is a distance per
     # coordinate (the gradient is normalized): at 0.02 it would move at most
@@ -307,7 +292,7 @@ if __name__ == "__main__":
             ),
             "MM (η = 1/L)": Run(
                 mm(lipschitz_mm_step(problem), x0, n_iter=n_iter),
-                majorant=majorant,
+                majorant=lipschitz_majorant(problem),
             ),
             "Newton (η = 1)": newton(problem.grad, problem.hess, x0, n_iter=n_iter),
         },

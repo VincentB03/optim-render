@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from functions import PROBLEMS, QUADRATIC, lipschitz_majorant, lipschitz_mm_step
-from helpers import STUB, numerical_grad, numerical_hess, problem_params, sample_points
+from helpers import numerical_grad, numerical_hess, problem_params, sample_points
 
 CONSTRAINED = [p for p in PROBLEMS.values() if p.project is not None]
 
@@ -55,7 +55,6 @@ def test_x_star_constrained_satisfies_kkt(problem):
     assert lam * c == pytest.approx(0.0, abs=1e-10)  # complementary slackness
 
 
-@STUB
 def test_lipschitz_majorant_touches_f_lies_above_it_and_is_minimized_by_mm_step():
     problem = QUADRATIC
     majorant = lipschitz_majorant(problem)
