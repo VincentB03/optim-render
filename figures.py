@@ -10,7 +10,15 @@ import sys
 
 import numpy as np
 
-from functions import QUADRATIC, ROSENBROCK, lipschitz_majorant, lipschitz_mm_step
+from functions import (
+    KL,
+    QUADRATIC,
+    ROSENBROCK,
+    kl_majorant,
+    kl_mm_step,
+    lipschitz_majorant,
+    lipschitz_mm_step,
+)
 from methods import (
     adam,
     gradient_descent,
@@ -20,6 +28,7 @@ from methods import (
     newton,
     newton_backtracking,
     projected_gradient,
+    projected_gradient_backtracking,
 )
 from plot import Run, render
 
@@ -202,6 +211,51 @@ def fig_projected():
     )
 
 
+# KL figure: both methods from the same strictly positive point.
+KL_X0 = np.array([0.5, 2.5])
+KL_N_ITER = 150
+KL_STEP0 = 0.25
+
+
+def kl_runs():
+    """The runs of fig_kl, by label (also used by the tests)."""
+    problem, x0, n_iter = KL, KL_X0, KL_N_ITER
+    # Initial step of the backtracking: 0.25. With 1, it converges too, but its
+    # gradient steps land up to 1.9 below the box.
+    xs, steps = projected_gradient_backtracking(
+        problem.f,
+        problem.grad,
+        problem.project,
+        x0,
+        n_iter=n_iter,
+        step0=KL_STEP0,
+        return_steps=True,
+    )
+    return {
+        "MM (multiplicative update)": Run(
+            mm(kl_mm_step, x0, n_iter=n_iter), constrained=True, majorant=kl_majorant
+        ),
+        f"Projected gradient with backtracking (Armijo, t₀ = {KL_STEP0})": Run(
+            xs, constrained=True, projection_step=steps
+        ),
+    }
+
+
+def fig_kl():
+    """The multiplicative MM update keeps h > 0 for free, has no step to tune and decreases
+    f at every iteration, but only approaches the active constraint h₂ = 0
+    geometrically, while projected gradient with backtracking lands on it exactly after
+    5 iterations and converges about three times faster here, at the price of an initial
+    step to choose."""
+    render(
+        KL,
+        "kl",
+        kl_runs(),
+        title=r"$f(h) = D_{\mathrm{KL}}(v \,|\, Wh)$ on $h \geq 0$,   $m = 20$",
+        show_constraint=True,
+    )
+
+
 # Figure name (the function name without "fig_") -> function, in README order.
 FIGURES = {
     f.__name__.removeprefix("fig_"): f
@@ -212,6 +266,7 @@ FIGURES = {
         fig_rosenbrock_mm,
         fig_newton_mm,
         fig_projected,
+        fig_kl,
     )
 }
 

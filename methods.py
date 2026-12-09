@@ -116,3 +116,31 @@ def projected_gradient(grad, project, x0, step, n_iter):
         x_new = project(xs[-1] - step * grad(xs[-1]))
         xs.append(x_new)
     return np.array(xs)
+
+
+def projected_gradient_backtracking(
+    f, grad, project, x0, n_iter, step0=1.0, c=1e-4, shrink=0.5, max_halvings=60,
+    return_steps=False,
+):
+    # Projected gradient with Armijo backtracking along the projection arc:
+    # x(t) = P(x_k - t grad(x_k)), with t = step0, step0 * shrink, ... until
+    # f(x(t)) <= f(x_k) + c grad(x_k)·(x(t) - x_k). If no step passes
+    # (rounding, at the minimum), x stays. return_steps: also return the
+    # step taken at each iteration (to draw the projection segments).
+    xs, steps = [project(x0)], []
+    for _ in range(n_iter):
+        x = xs[-1]
+        g, f_x = grad(x), f(x)
+        t = step0
+        for _ in range(max_halvings):
+            x_new = project(x - t * g)
+            if f(x_new) <= f_x + c * g @ (x_new - x):
+                break
+            t *= shrink
+        else:
+            t, x_new = 0.0, x
+        xs.append(x_new)
+        steps.append(t)
+    if return_steps:
+        return np.array(xs), np.array(steps)
+    return np.array(xs)

@@ -22,6 +22,7 @@ COLORS = {
     "Newton": "tab:brown",
     "MM": "tab:pink",
     "Damped Newton": "tab:cyan",
+    "Projected gradient with backtracking": "tab:olive",
 }
 
 # Resolution of the GIFs: 1200 × 500 pixels for the 12 × 5 inch figure.
@@ -46,7 +47,8 @@ class Run:
     majorant: Optional[Callable] = None
     # For a projected-gradient run with this step: draw, at each iteration, the
     # dotted segment from x_k - step * grad f(x_k) to its projection x_{k+1}.
-    projection_step: Optional[float] = None
+    # A number, or an array with the step of each iteration (backtracking).
+    projection_step: Optional[float | np.ndarray] = None
     # Wider, translucent line drawn below the others, so that a line running
     # over it (GD before it reaches the constraint) stays visible.
     under: bool = False
@@ -105,7 +107,8 @@ def _projection_segments(ax, problem, run):
     # separated by NaN rows so that matplotlib does not join them. Returns the
     # line, empty, and the points that draw(k) reveals.
     xs = run.xs
-    z = np.array([x - run.projection_step * problem.grad(x) for x in xs[:-1]])
+    steps = np.broadcast_to(run.projection_step, (len(xs) - 1,))
+    z = np.array([x - step * problem.grad(x) for x, step in zip(xs[:-1], steps)])
     gaps = np.full_like(z, np.nan)
     points = np.stack([z, xs[1:], gaps], axis=1).reshape(-1, 2)
     (line,) = ax.plot([], [], ":", color="darkgreen", lw=1.2, zorder=6.5)
@@ -118,11 +121,34 @@ def _in_box(problem, xs):
     return (x0 <= xs[:, 0]) & (xs[:, 0] <= x1) & (y0 <= xs[:, 1]) & (xs[:, 1] <= y1)
 
 
+def _show_projection_starts(ax, problem, segments):
+    # A projection segment starts at the gradient step x_k - t grad f(x_k),
+    # outside the feasible set. On the orthant (KL), the box is inside the set
+    # (f is only defined there), so these starts are below or left of the box.
+    # The view is widened to show them, with a margin; the level sets and the
+    # feasible set are drawn on the box only, and the rest stays white.
+    if not segments:
+        return
+    starts = np.concatenate([points[0::3] for _, points in segments])
+    (x0, x1), (y0, y1) = problem.xlim, problem.ylim
+    lo = np.minimum(starts.min(axis=0), (x0, y0))
+    hi = np.maximum(starts.max(axis=0), (x1, y1))
+    if np.all(lo == (x0, y0)) and np.all(hi == (x1, y1)):
+        return  # every start is in the box
+    margin = 0.05 * np.array([x1 - x0, y1 - y0])
+    lo = np.where(lo < (x0, y0), lo - margin, lo)
+    hi = np.where(hi > (x1, y1), hi + margin, hi)
+    ax.set_xlim(lo[0], hi[0])
+    ax.set_ylim(lo[1], hi[1])
+
+
 def _draw_landscape(ax, problem, xlim, ylim, show_constraint, n_levels):
     # Level sets of f on the box xlim × ylim (log scale), the feasible set and
     # the minimizers. Returns the grid, for the majorizer.
     X, Y = np.meshgrid(np.linspace(*xlim, 300), np.linspace(*ylim, 300))
-    Z = problem.f((X, Y)) - problem.f_star
+    # Levels measured from the minimum: the unconstrained one if there is one.
+    f_min = problem.f_star if problem.f_star is not None else problem.f_star_constrained
+    Z = problem.f((X, Y)) - f_min
     levels = np.geomspace(max(Z.min(), Z.max() * 1e-4), Z.max(), n_levels)
     ax.contourf(
         X, Y, Z, levels=levels, norm=LogNorm(), cmap="Greys", alpha=0.08, extend="both", zorder=0
@@ -131,8 +157,9 @@ def _draw_landscape(ax, problem, xlim, ylim, show_constraint, n_levels):
         draw_feasible_set(ax, problem, X, Y)
     ax.contour(X, Y, Z, levels=levels, colors="0.6", linewidths=0.5, zorder=2)
     if show_constraint:
-        # Hollow star: unconstrained minimum. Filled star: constrained minimum.
-        ax.plot(*problem.x_star, "*", mfc="white", mec="black", markersize=14, zorder=6)
+        # Hollow star: unconstrained minimum, if any. Filled star: constrained minimum.
+        if problem.x_star is not None:
+            ax.plot(*problem.x_star, "*", mfc="white", mec="black", markersize=14, zorder=6)
         ax.plot(*problem.x_star_constrained, "*", color="black", markersize=14, zorder=6)
     else:
         ax.plot(*problem.x_star, "*", color="black", markersize=14, zorder=6)
@@ -242,9 +269,10 @@ def _figure(problem, trajectories, title, show_constraint, with_majorant=False):
 
     # Left panel: level sets of f and the trajectories.
     X, Y = _draw_landscape(ax_path, problem, problem.xlim, problem.ylim, show_constraint, 17)
-    ax_path.set_xlabel("x")
-    ax_path.set_ylabel("y")
+    ax_path.set_xlabel(problem.axis_labels[0])
+    ax_path.set_ylabel(problem.axis_labels[1])
     paths, segments = _draw_paths(ax_path, problem, runs)
+    _show_projection_starts(ax_path, problem, segments)
 
     # Right panel: f(x_k) - f* against k, on a log scale.
     ax_gap.set_yscale("log")

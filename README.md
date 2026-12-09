@@ -17,7 +17,7 @@ pytest
 
 ## Code
 
-- `functions.py`: test problems. A `Problem` holds f, its gradient and Hessian, the Lipschitz constant L of the gradient, the minimizer and minimum, the plotting box, and optionally a projection onto a feasible set with the constrained minimizer. Two problems: `quadratic` (x² + 10y², with the constraint x + y ≥ 1) and `rosenbrock` (a = 1, b = 100).
+- `functions.py`: test problems. A `Problem` holds f, its gradient and Hessian, the Lipschitz constant L of the gradient, the minimizer and minimum, the plotting box, and optionally a projection onto a feasible set with the constrained minimizer. Three problems: `quadratic` (x² + 10y², with the constraint x + y ≥ 1), `rosenbrock` (a = 1, b = 100) and `kl` (a Poisson regression on h ≥ 0, below). L and the unconstrained minimizer are optional: `kl` has neither.
 - `methods.py`: the methods. Each returns the array of iterates.
 - `plot.py`: the plotting library (two-panel figures and GIFs). A `Run` is a trajectory with drawing options (dashed, drawn below, projection segments, majorizer).
 - `figures.py`: the figures of this README, one function per figure; its docstring states the lesson of the figure.
@@ -69,6 +69,18 @@ Newton reaches the minimum in one iteration, because f is quadratic. MM minimize
 Projected gradient takes the gradient step, then projects it: its first step lands far outside the constraint and is brought back onto the boundary, and it reaches the constrained minimum in a few iterations, while gradient descent zigzags toward the unconstrained one.
 
 Constraint x + y ≥ 1, step η = 0.09, from the feasible point (−0.5, 2.5). The hollow star is the unconstrained minimum, the filled star the constrained one, (10/11, 1/11). The dotted segments go from x_k − η∇f(x_k), the gradient step, to its projection x_{k+1}. The first gradient step lands at (−0.41, −2.0), the first point of GD, and its projection is 2.4 long. Then x_2 is inside the set, and x_3, x_4, … are on the boundary again. At the constrained minimum, the gradient step still leaves the set and the projection brings it back to the same point: the short segment drawn under the filled star.
+
+## Positive Poisson regression: MM against projected gradient
+
+![MM and projected gradient on a KL regression](kl.gif)
+
+The multiplicative MM update keeps h > 0 for free, has no step to tune and decreases f at every iteration, but only approaches the active constraint h₂ = 0 geometrically, while projected gradient with backtracking lands on it exactly after 5 iterations and converges about three times faster here, at the price of an initial step to choose.
+
+The problem: h ∈ R²₊, and f(h) = D_KL(v | Wh) = Σᵢ [vᵢ log(vᵢ / (Wh)ᵢ) − vᵢ + (Wh)ᵢ], with 0 log 0 = 0. The data are synthetic, with a fixed seed: W is 20 × 2 with entries uniform on [0.1, 1], and v ~ Poisson(W h_true) with h_true = (2, 0). The constraint h₂ ≥ 0 is active at the minimizer, (1.80, 0), where ∂f/∂h₂ = 1.89 > 0. That minimizer is computed once, by iterating MM until it stops moving, then setting to 0 the component MM drives to 0 (MM never reaches 0 exactly) and taking one more MM step, which solves the remaining problem in h₁ exactly.
+
+Why MM is natural here. Each MM step multiplies h by a positive factor, (Wᵀ(v / Wh)) / (Wᵀ1), so h stays positive without any projection. That step is the exact minimizer of a majorizer of f (Jensen's inequality applied to −log (Wh)ᵢ, separable in h₁ and h₂), so there is no step size to choose. And since it minimizes a function that lies above f and touches it at h_k, f decreases at every iteration.
+
+What the figure shows. Both methods start from (0.5, 2.5). The GIF draws, around the current MM iterate, the level sets of its majorizer (pink, dashed) and their minimizer, the next iterate (pink cross). MM goes down to the minimizer, and its h₂ tends to 0 by a constant factor per iteration: after 150 iterations it is about 3 × 10⁻¹³, never 0. Projected gradient (initial step 0.25, halved until the Armijo condition along the projection holds; the first step is accepted almost always) reaches h₂ = 0 exactly at k = 5 and stays there. From then on, its gradient steps go below the axis, out of the feasible set, and the projection brings them back onto it: the dotted vertical segments, for which the view extends below the box where f is drawn. It gets below 10⁻⁶ at k = 25, MM at k = 77. With an initial step of 1, it converges too, but its gradient steps land up to 1.9 below the axis.
 
 ## Note
 

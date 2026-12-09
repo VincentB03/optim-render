@@ -14,17 +14,20 @@ class Problem:
     f: Callable
     grad: Callable  # grad(p) -> array of shape (2,)
     hess: Callable  # hess(p) -> array of shape (2, 2)
-    # Lipschitz constant of grad. If grad is not globally Lipschitz, a bound
-    # valid on the plotting box.
-    L: float
-    x_star: np.ndarray  # unconstrained minimizer
-    f_star: float  # f(x_star)
     xlim: Tuple[float, float]  # plotting box
     ylim: Tuple[float, float]
+    # Lipschitz constant of grad. If grad is not globally Lipschitz, a bound
+    # valid on the plotting box; None if there is none (KL: grad blows up at 0).
+    L: Optional[float] = None
+    # Unconstrained minimizer and f there; None if there is none to show
+    # (KL: the problem only makes sense on h >= 0).
+    x_star: Optional[np.ndarray] = None
+    f_star: Optional[float] = None
     # Optional constraint: project(p) is the orthogonal projection onto the
     # feasible set, and project.value(p) >= 0 exactly on that set (used to draw it).
     project: Optional[Callable] = None
     x_star_constrained: Optional[np.ndarray] = None  # minimizer on the feasible set
+    axis_labels: Tuple[str, str] = ("x", "y")  # names of the two coordinates
 
     @property
     def f_star_constrained(self):
@@ -50,6 +53,20 @@ class HalfPlane:
         if gap <= 0:
             return p
         return p + gap / (self.a @ self.a) * self.a
+
+
+@dataclass
+class Orthant:
+    """The set {p : p >= 0}. Calling it projects a point onto the set."""
+
+    def value(self, p):
+        # min(x, y), >= 0 on the set. Like f, accepts a grid p = (X, Y).
+        x, y = p
+        return np.minimum(x, y)
+
+    def __call__(self, p):
+        # Orthogonal projection: negative coordinates are set to 0.
+        return np.maximum(p, 0.0)
 
 
 def lipschitz_mm_step(problem):
@@ -150,4 +167,108 @@ ROSENBROCK = Problem(
 )
 
 
-PROBLEMS = {problem.name: problem for problem in (QUADRATIC, ROSENBROCK)}
+# --- Poisson regression: f(h) = KL(v | W h) on h >= 0 -------------------------
+#
+# h in R²₊, v in R^m, W in R^{m×2} with positive entries, and
+#   f(h) = Σ_i [ v_i log(v_i / (Wh)_i) - v_i + (Wh)_i ],   0 log 0 = 0.
+# Synthetic data: m = 20, W uniform on [0.1, 1], v ~ Poisson(W h_true) with
+# h_true = (2, 0), so that the constraint h_2 >= 0 is active at the minimizer.
+# Seed 0 makes it active: there, ∂f/∂h_2 = 1.89 > 0.
+
+KL_RNG = np.random.default_rng(0)
+KL_W = KL_RNG.uniform(0.1, 1.0, size=(20, 2))
+KL_H_TRUE = np.array([2.0, 0.0])
+KL_V = KL_RNG.poisson(KL_W @ KL_H_TRUE).astype(float)
+
+
+def _kl_wh(h):
+    # (Wh)_i for p = h: shape (m,) for a point, (m, *grid shape) for a grid.
+    h1, h2 = h
+    return np.multiply.outer(KL_W[:, 0], h1) + np.multiply.outer(KL_W[:, 1], h2)
+
+
+def kl_f(h):
+    wh = _kl_wh(h)
+    v = KL_V.reshape((-1,) + (1,) * (wh.ndim - 1))
+    # v log(v / Wh), with 0 log 0 = 0 where v = 0. np.where computes both
+    # branches: the warnings of the unused one are silenced. At h = 0, Wh = 0
+    # and f = +inf.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v_log = np.where(v > 0, v * np.log(v / wh), 0.0)
+    return (v_log - v + wh).sum(axis=0)
+
+
+def kl_grad(h):
+    # ∂f/∂h_j = Σ_i W_ij (1 - v_i / (Wh)_i), that is Wᵀ(1 - v / (Wh)).
+    return KL_W.T @ (1 - KL_V / (KL_W @ h))
+
+
+def kl_hess(h):
+    # ∂²f/∂h_j∂h_l = Σ_i W_ij W_il v_i / (Wh)_i², that is Wᵀ diag(v / (Wh)²) W.
+    return KL_W.T @ ((KL_V / (KL_W @ h) ** 2)[:, None] * KL_W)
+
+
+def kl_mm_step(h_k):
+    """The MM update h ← h ⊙ (Wᵀ(v / (W h))) / (Wᵀ1): the exact minimizer of
+    kl_majorant(·, h_k) (for methods.mm)."""
+    return h_k * (KL_W.T @ (KL_V / (KL_W @ h_k))) / KL_W.sum(axis=0)
+
+
+def kl_majorant(h, h_k):
+    """g(h | h_k): the Jensen majorizer of f at h_k, for h_k > 0. h is p = (h_1, h_2)
+    as for f: two scalars, or two arrays of the same shape (a grid).
+
+    -log is convex and (Wh)_i = Σ_j λ_ij (W_ij h_j / λ_ij) with the weights
+    λ_ij = W_ij h_kj / (W h_k)_i, which sum to 1 over j. So, by Jensen,
+        -log (Wh)_i <= -Σ_j λ_ij log((W h_k)_i h_j / h_kj),
+    with equality at h = h_k. Replacing -log (Wh)_i in f by this bound gives
+        g(h | h_k) = C + Σ_j [ s_j h_j - a_j log h_j ],
+    with s_j = Σ_i W_ij, a_j = Σ_i v_i λ_ij and
+        C = Σ_i (v_i log v_i - v_i) - Σ_i,j v_i λ_ij log((W h_k)_i / h_kj).
+    g >= f everywhere on h > 0, g(h_k | h_k) = f(h_k), and g is separable: its
+    minimizer is h_j = a_j / s_j, which is kl_mm_step(h_k)."""
+    wh_k = KL_W @ h_k
+    lam = KL_W * h_k / wh_k[:, None]  # λ_ij, shape (m, 2)
+    s = KL_W.sum(axis=0)
+    a = KL_V @ lam
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v_log_v = np.where(KL_V > 0, KL_V * np.log(KL_V), 0.0)
+    c = (v_log_v - KL_V).sum() - (KL_V[:, None] * lam * np.log(wh_k[:, None] / h_k)).sum()
+    h1, h2 = h
+    # log 0 = -inf: g = +inf on the axes, where a_j > 0.
+    with np.errstate(divide="ignore"):
+        return c + s[0] * h1 - a[0] * np.log(h1) + s[1] * h2 - a[1] * np.log(h2)
+
+
+def _kl_minimizer(h0=np.array([1.0, 1.0]), tol=1e-15, max_iter=100_000):
+    # The constrained minimizer, computed once by iterating MM until it no
+    # longer moves (relative change below tol). MM keeps h > 0: a component
+    # whose minimizer is 0 only tends to 0, linearly (here by 0.82 per step).
+    # Such a component, below 1e-12 · max(h), is set to 0; one more MM step
+    # then solves the remaining problem in h_1 exactly (h_1 = Σv / Σ_i W_i1).
+    h = h0
+    for _ in range(max_iter):
+        h_next = kl_mm_step(h)
+        if np.abs(h_next - h).max() <= tol * np.abs(h).max():
+            break
+        h = h_next
+    h = np.where(h_next < 1e-12 * h_next.max(), 0.0, h_next)
+    return kl_mm_step(h)
+
+
+KL = Problem(
+    name="kl",
+    f=kl_f,
+    grad=kl_grad,
+    hess=kl_hess,
+    # In h >= 0, away from the singularity at h = 0 (f = +inf there): the
+    # minimizer is on the bottom edge h_2 = 0.
+    xlim=(0.2, 3.2),
+    ylim=(0.0, 3.0),
+    project=Orthant(),
+    x_star_constrained=_kl_minimizer(),
+    axis_labels=("$h_1$", "$h_2$"),
+)
+
+
+PROBLEMS = {problem.name: problem for problem in (QUADRATIC, ROSENBROCK, KL)}

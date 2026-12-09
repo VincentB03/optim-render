@@ -3,12 +3,12 @@
 import numpy as np
 import pytest
 
-from functions import QUADRATIC, ROSENBROCK, lipschitz_mm_step
-from helpers import problem_params, sample_points
-from methods import mm, newton, newton_backtracking
+from functions import KL, QUADRATIC, ROSENBROCK, kl_mm_step, lipschitz_mm_step
+from helpers import UNCONSTRAINED, WITH_L, problem_params, sample_points
+from methods import mm, newton, newton_backtracking, projected_gradient_backtracking
 
 
-@pytest.mark.parametrize("problem", problem_params())
+@pytest.mark.parametrize("problem", problem_params(WITH_L))
 def test_mm_decreases_f_at_every_iteration(problem):
     # Holds when L bounds the Hessian along the path; for Rosenbrock, L is only
     # valid on the plotting box, where the sample points are taken.
@@ -24,7 +24,7 @@ def test_newton_reaches_the_minimum_of_the_quadratic_in_one_iteration():
         np.testing.assert_allclose(xs[1], problem.x_star, atol=1e-12)
 
 
-@pytest.mark.parametrize("problem", problem_params())
+@pytest.mark.parametrize("problem", problem_params(UNCONSTRAINED))
 def test_damped_newton_decreases_f_at_every_iteration(problem):
     # The Armijo condition makes f decrease at every step; at the minimum,
     # where no step passes because of rounding, x stays. Rosenbrock's sample
@@ -42,3 +42,23 @@ def test_damped_newton_reaches_the_minimum_of_rosenbrock_from_sample_points():
     for x0 in sample_points(problem, n=20):
         xs = newton_backtracking(problem.f, problem.grad, problem.hess, x0, n_iter=100)
         np.testing.assert_allclose(xs[-1], problem.x_star, atol=1e-8)
+
+
+def test_kl_mm_keeps_h_positive_and_decreases_f_at_every_iteration():
+    for h0 in sample_points(KL, n=10):
+        xs = mm(kl_mm_step, h0, n_iter=300)
+        assert np.all(xs > 0)
+        # f decreases, up to rounding once converged (f ≈ 9.2: one ulp is 1.8e-15).
+        assert np.all(np.diff(KL.f(xs.T)) <= 1e-12)
+
+
+@pytest.mark.parametrize("step0", [1.0, 0.25])
+def test_kl_projected_gradient_backtracking_stays_feasible_and_decreases_f(step0):
+    for h0 in sample_points(KL, n=10):
+        xs, steps = projected_gradient_backtracking(
+            KL.f, KL.grad, KL.project, h0, n_iter=200, step0=step0, return_steps=True
+        )
+        assert np.all(xs >= 0)
+        assert np.all(np.diff(KL.f(xs.T)) <= 1e-12)  # up to rounding, as for MM
+        assert np.all((0 <= steps) & (steps <= step0))
+        np.testing.assert_allclose(xs[-1], KL.x_star_constrained, atol=1e-6)

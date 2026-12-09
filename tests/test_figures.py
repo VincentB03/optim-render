@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from figures import (
+    KL_STEP0,
     N_ITER,
     PROJECTED_STEP,
     PROJECTED_X0,
@@ -12,11 +13,19 @@ from figures import (
     STEP,
     STEP_SIZES,
     X0,
+    kl_runs,
     rosenbrock_first_order_runs,
     rosenbrock_mm_runs,
 )
-from functions import QUADRATIC, ROSENBROCK, lipschitz_mm_step
-from methods import gradient_descent, mm, momentum, nesterov, projected_gradient
+from functions import KL, KL_W, QUADRATIC, ROSENBROCK, lipschitz_mm_step
+from methods import (
+    gradient_descent,
+    mm,
+    momentum,
+    nesterov,
+    projected_gradient,
+    projected_gradient_backtracking,
+)
 
 
 def gap(problem, xs, f_star=None):
@@ -152,3 +161,40 @@ def test_projected_first_step_is_projected_back_and_the_minimum_is_reached_quick
     # unconstrained minimum.
     assert np.all(xs_gd[1:, 1] * xs_gd[:-1, 1] < 0)
     np.testing.assert_allclose(xs_gd[-1], problem.x_star, atol=1e-6)
+
+
+def test_kl_mm_stays_positive_while_projected_gradient_reaches_the_boundary_faster():
+    problem = KL
+    runs = kl_runs()
+    mm_run = runs["MM (multiplicative update)"]
+    pg_run = runs[f"Projected gradient with backtracking (Armijo, t₀ = {KL_STEP0})"]
+    f_star = problem.f_star_constrained
+    mm_gap, pg_gap = gap(problem, mm_run.xs, f_star), gap(problem, pg_run.xs, f_star)
+    # MM: h > 0 at every iteration, f decreases. h_2 tends to 0 by a constant
+    # factor, 1 - (∂f/∂h_2)(h*) / Σ_i W_i2 = 0.82: about 3e-13 at k = 150.
+    assert np.all(mm_run.xs > 0)
+    assert np.all(np.diff(problem.f(mm_run.xs.T)) <= 1e-12)
+    rate = 1 - problem.grad(problem.x_star_constrained)[1] / KL_W[:, 1].sum()
+    assert rate == pytest.approx(0.82, abs=0.005)
+    h2 = mm_run.xs[:, 1]
+    np.testing.assert_allclose(h2[-20:][1:] / h2[-20:][:-1], rate, rtol=1e-3)
+    assert 1e-13 < h2[-1] < 1e-12
+    # Projected gradient: on h_2 = 0 exactly from k = 5 on.
+    on_axis = pg_run.xs[:, 1] == 0
+    assert int(np.argmax(on_axis)) == 5 and np.all(on_axis[5:])
+    # The first step of the backtracking is accepted almost always (until
+    # convergence, where rounding takes over).
+    moving = pg_gap[:-1] > 1e-12
+    assert np.mean(pg_run.projection_step[moving] == KL_STEP0) > 0.9
+    # With an initial step of 1, the gradient steps land up to 1.9 below the
+    # axis: at the minimizer, the step 1 is accepted, and h_2 - ∂f/∂h_2 = -1.89.
+    xs, steps = projected_gradient_backtracking(
+        problem.f, problem.grad, problem.project, mm_run.xs[0], n_iter=150, return_steps=True
+    )
+    starts = np.array([x - t * problem.grad(x) for x, t in zip(xs[:-1], steps)])
+    assert starts[:, 1].min() == pytest.approx(-1.89, abs=0.01)
+    # About three times faster: 25 against 77 iterations to 1e-6, 52 against
+    # 147 to 1e-12.
+    for threshold in (1e-6, 1e-12):
+        ratio = first_below(mm_gap, threshold) / first_below(pg_gap, threshold)
+        assert 2.5 <= ratio <= 3.5

@@ -3,8 +3,19 @@
 import numpy as np
 import pytest
 
-from functions import PROBLEMS, QUADRATIC, ROSENBROCK, lipschitz_majorant, lipschitz_mm_step
-from helpers import numerical_grad, numerical_hess, problem_params, sample_points
+from functions import (
+    KL,
+    KL_V,
+    KL_W,
+    PROBLEMS,
+    QUADRATIC,
+    ROSENBROCK,
+    kl_majorant,
+    kl_mm_step,
+    lipschitz_majorant,
+    lipschitz_mm_step,
+)
+from helpers import UNCONSTRAINED, numerical_grad, numerical_hess, problem_params, sample_points
 
 CONSTRAINED = [p for p in PROBLEMS.values() if p.project is not None]
 
@@ -25,7 +36,7 @@ def test_hess_matches_finite_differences(problem):
         )
 
 
-@pytest.mark.parametrize("problem", problem_params())
+@pytest.mark.parametrize("problem", problem_params(UNCONSTRAINED))
 def test_x_star_is_a_stationary_point_with_value_f_star(problem):
     np.testing.assert_allclose(problem.grad(problem.x_star), 0.0, atol=1e-10)
     assert problem.f(problem.x_star) == pytest.approx(problem.f_star, abs=1e-12)
@@ -75,3 +86,55 @@ def test_rosenbrock_l_bounds_the_hessian_on_the_box_and_is_reached_at_its_corner
     assert largest.max() <= problem.L
     for corner in ((-2.0, -1.0), (2.0, -1.0)):
         assert np.linalg.eigvalsh(problem.hess(corner)).max() == pytest.approx(problem.L, abs=1)
+
+
+# --- KL -----------------------------------------------------------------------
+
+
+def test_kl_f_matches_its_formula_on_points_and_on_a_grid():
+    # f(h) = Σ_i [v_i log(v_i / (Wh)_i) - v_i + (Wh)_i], with 0 log 0 = 0
+    # (some v_i are 0).
+    assert np.any(KL_V == 0)
+    X, Y = np.meshgrid(np.linspace(*KL.xlim, 7), np.linspace(*KL.ylim, 5))
+    F = KL.f((X, Y))
+    assert F.shape == X.shape
+    for h in np.column_stack([X.ravel(), Y.ravel()]):
+        wh = KL_W @ h
+        pos = KL_V > 0
+        expected = np.sum(KL_V[pos] * np.log(KL_V[pos] / wh[pos])) - KL_V.sum() + wh.sum()
+        assert KL.f(h) == pytest.approx(expected, rel=1e-12)
+    np.testing.assert_allclose(F.ravel(), [KL.f(h) for h in np.column_stack([X.ravel(), Y.ravel()])])
+
+
+def test_kl_majorant_touches_f_lies_above_it_and_is_minimized_by_the_mm_update():
+    # The box includes the axis h_2 = 0, where g = +inf >= f.
+    X, Y = np.meshgrid(np.linspace(*KL.xlim, 121), np.linspace(*KL.ylim, 121))
+    F = KL.f((X, Y))
+    for h_k in sample_points(KL, n=8):
+        G = kl_majorant((X, Y), h_k)
+        assert kl_majorant(h_k, h_k) == pytest.approx(KL.f(h_k), rel=1e-12)  # touches at h_k
+        assert np.all(G >= F - 1e-9)  # lies above f
+        h_next = kl_mm_step(h_k)
+        assert kl_majorant(h_next, h_k) <= G.min() + 1e-12  # minimized by the update
+        # and exactly: the gradient of g(. | h_k) is 0 at the update.
+        np.testing.assert_allclose(
+            numerical_grad(lambda h: kl_majorant(h, h_k), h_next), 0.0, atol=1e-6
+        )
+
+
+def test_kl_minimizer_satisfies_the_kkt_conditions_of_the_orthant():
+    # ∂f/∂h_j = 0 where h_j > 0, and ∂f/∂h_j >= 0 where h_j = 0.
+    h = KL.x_star_constrained
+    g = KL.grad(h)
+    assert np.all(h >= 0)
+    np.testing.assert_allclose(g[h > 0], 0.0, atol=1e-12)
+    assert np.all(g[h == 0] >= 0)
+
+
+def test_kl_constraint_is_active_at_the_minimizer():
+    # h_true = (2, 0): the minimizer has h_2 = 0 with ∂f/∂h_2 > 0 (strictly), and
+    # then h_1 minimizes f(h_1, 0), which gives h_1 = Σ v_i / Σ_i W_i1.
+    h = KL.x_star_constrained
+    assert h[1] == 0 and h[0] == pytest.approx(1.80, abs=0.005)
+    assert KL.grad(h)[1] == pytest.approx(1.89, abs=0.005)
+    assert h[0] == pytest.approx(KL_V.sum() / KL_W[:, 0].sum(), rel=1e-14)

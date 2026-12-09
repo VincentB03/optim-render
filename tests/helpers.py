@@ -12,6 +12,11 @@ def problem_params(problems=None):
     return [pytest.param(p, id=p.name) for p in problems]
 
 
+# Problems with a Lipschitz constant, and with an unconstrained minimizer.
+WITH_L = [p for p in PROBLEMS.values() if p.L is not None]
+UNCONSTRAINED = [p for p in PROBLEMS.values() if p.x_star is not None]
+
+
 def sample_points(problem, n=8, seed=0):
     # n points drawn uniformly in the plotting box.
     rng = np.random.default_rng(seed)
