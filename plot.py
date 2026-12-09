@@ -177,6 +177,57 @@ def _draw_paths(ax, problem, runs):
     return paths, segments
 
 
+def _draw_floor(fig, ax, gaps):
+    # Grey dotted line at GAP_FLOOR, labelled "machine precision" above it, on
+    # the right. The line is drawn below the curves. The label goes to the
+    # rightmost place, closest to the line, where it crosses no curve: some
+    # curves run just above the floor (rounding noise in f), or come down to
+    # it near the right edge.
+    ax.axhline(GAP_FLOOR, color="0.5", ls=":", lw=1.2, zorder=1)
+    label = ax.annotate(
+        "machine precision",
+        xy=(1, GAP_FLOOR),
+        xycoords=ax.get_yaxis_transform(),  # x in axes fraction, y in data
+        xytext=(-3, 3),
+        textcoords="offset points",
+        ha="right",
+        va="bottom",
+        color="0.35",
+        fontsize="small",
+        zorder=1,
+    )
+    fig.draw_without_rendering()  # lays the figure out, for the positions below
+    renderer = fig.canvas.get_renderer()
+    # Points of every curve in pixels, 20 per segment so that a steep segment
+    # between two points far apart is caught too.
+    t = np.linspace(0, 1, 20)[:, None]
+    points = []
+    for gap in gaps:
+        p = ax.transData.transform(np.column_stack([np.arange(len(gap)), gap]))
+        points.append((p[:-1, None, :] * (1 - t) + p[1:, None, :] * t).reshape(-1, 2))
+    points = np.concatenate(points)
+    pad = 5  # pixels around the label: the width of the lines, and some air
+
+    def free():
+        box = label.get_window_extent(renderer)
+        inside = (
+            (box.x0 - pad <= points[:, 0])
+            & (points[:, 0] <= box.x1 + pad)
+            & (box.y0 - pad <= points[:, 1])
+            & (points[:, 1] <= box.y1 + pad)
+        )
+        return not inside.any()
+
+    # Candidates by increasing distance from the right end, on the line: the
+    # label moves left by up to half the axis, then up by up to one decade.
+    for lift in np.linspace(0, 1, 5):
+        for x in np.linspace(1, 0.5, 26):
+            label.xy = (x, GAP_FLOOR * 10**lift)
+            if free():
+                return
+    label.xy = (1, GAP_FLOOR)  # no free place: back to the default one
+
+
 def _figure(problem, trajectories, title, show_constraint, with_majorant=False):
     # Builds the two-panel figure with empty curves, and returns draw(k),
     # which shows iterations 0..k. plot() calls it once, animate() once per frame.
@@ -220,6 +271,8 @@ def _figure(problem, trajectories, title, show_constraint, with_majorant=False):
         ax.spines[["top", "right"]].set_visible(False)
     handles = [path for path, _ in paths]
     fig.legend(handles=handles, loc="outside lower center", ncol=len(runs), frameon=False)
+    if any(gap.min() <= GAP_FLOOR for _, gap, _ in curves):
+        _draw_floor(fig, ax_gap, [gap for _, gap, _ in curves])
 
     majorant_artists = []  # drawn at the previous frame, removed at the next one
 

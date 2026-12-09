@@ -4,7 +4,7 @@
 
 Trajectories of several optimization methods on f(x, y) = x² + 10y², starting from (2.5, 1.5), over 100 iterations.
 
-Each figure has two panels. On the left, the trajectories over the level sets of f: the white circle is the starting point, the black star the minimum, and the feasible set, when there is one, is shaded blue. On the right, f(x_k) − f* against k, on a log scale. Each method keeps the same color in every figure.
+Each figure has two panels. On the left, the trajectories over the level sets of f: the white circle is the starting point, the black star the minimum, and the feasible set, when there is one, is shaded blue. On the right, f(x_k) − f* against k, on a log scale. Gaps below 10⁻¹⁶ are drawn at 10⁻¹⁶, machine precision: when a curve reaches it, a grey dotted line marks that level. Each method keeps the same color in every figure.
 
 ```bash
 pip install -r requirements.txt
