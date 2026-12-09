@@ -8,7 +8,8 @@ Each figure has two panels. On the left, the trajectories over the level sets of
 
 ```bash
 pip install -r requirements.txt
-python plot.py   # writes gd, newton_mm and projected, as .png and .gif
+python figures.py             # writes every figure, as .png and .gif
+python figures.py projected   # only one (names: python figures.py --help)
 
 pip install -r requirements-dev.txt
 pytest
@@ -18,8 +19,9 @@ pytest
 
 - `functions.py`: test problems. A `Problem` holds f, its gradient and Hessian, the Lipschitz constant L of the gradient, the minimizer and minimum, the plotting box, and optionally a projection onto a feasible set with the constrained minimizer. Two problems: `quadratic` (x² + 10y², with the constraint x + y ≥ 1) and `rosenbrock` (a = 1, b = 100).
 - `methods.py`: the methods. Each returns the array of iterates.
-- `plot.py`: figures and GIFs. A `Run` is a trajectory with drawing options (dashed, drawn below, projection segments, majorizer).
-- `tests/`: derivatives against finite differences, KKT conditions, projection, MM decrease, Newton on the quadratic.
+- `plot.py`: the plotting library (two-panel figures and GIFs). A `Run` is a trajectory with drawing options (dashed, drawn below, projection segments, majorizer).
+- `figures.py`: the figures of this README, one function per figure; its docstring states the lesson of the figure.
+- `tests/`: derivatives against finite differences, KKT conditions, projection, MM decrease, Newton on the quadratic, and the lessons stated by the figures (`test_figures.py`).
 
 ## First-order methods
 

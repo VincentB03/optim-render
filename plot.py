@@ -1,4 +1,5 @@
-"""Two-panel figures and GIFs. Run `python plot.py` to produce every figure."""
+"""Two-panel figures and GIFs: the plotting library. The figures themselves are
+in figures.py."""
 
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -8,9 +9,6 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.colors import LogNorm
 from matplotlib.patches import Rectangle
-
-from functions import QUADRATIC, lipschitz_majorant, lipschitz_mm_step
-from methods import adam, gradient_descent, momentum, mm, nesterov, newton, projected_gradient
 
 
 # One fixed color per method, the same in every figure.
@@ -254,67 +252,3 @@ def render(problem, name, trajectories, **kwargs):
     plot(problem, trajectories, name + ".png", **kwargs)
     animate(problem, trajectories, name + ".gif", **kwargs)
 
-
-if __name__ == "__main__":
-    problem = QUADRATIC
-    x0 = np.array([2.5, 1.5])
-    n_iter = 100
-    step = 0.02
-    title = rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {step}$"
-    xs_gd = gradient_descent(problem.grad, x0, step=step, n_iter=n_iter)
-
-    # All methods use the title's step, except where it would not mean the same
-    # thing; those give their step in their label. Adam's step is a distance per
-    # coordinate (the gradient is normalized): at 0.02 it would move at most
-    # 2 units in 100 iterations and never reach the minimum.
-    render(
-        problem,
-        "gd",
-        {
-            "GD": xs_gd,
-            "Momentum": momentum(problem.grad, x0, step=step, beta=0.9, n_iter=n_iter),
-            "Nesterov": nesterov(problem.grad, x0, step=step, beta=0.9, n_iter=n_iter),
-            "Adam (η = 0.1)": adam(problem.grad, x0, step=0.1, n_iter=n_iter),
-        },
-        title=title,
-    )
-
-    render(
-        problem,
-        "newton_mm",
-        {
-            "GD": xs_gd,
-            # With the Lipschitz majorizer, MM is exactly GD with step 1/L: the
-            # dashed red line runs over the pink one.
-            "GD (η = 1/L)": Run(
-                gradient_descent(problem.grad, x0, step=1 / problem.L, n_iter=n_iter),
-                dashed=True,
-            ),
-            "MM (η = 1/L)": Run(
-                mm(lipschitz_mm_step(problem), x0, n_iter=n_iter),
-                majorant=lipschitz_majorant(problem),
-            ),
-            "Newton (η = 1)": newton(problem.grad, problem.hess, x0, n_iter=n_iter),
-        },
-        title=title,
-    )
-
-    # Each method is measured against the minimum of its own problem.
-    render(
-        problem,
-        "projected",
-        {
-            "GD (unconstrained)": xs_gd,
-            "Projected gradient": Run(
-                projected_gradient(problem.grad, problem.project, x0, step=step, n_iter=n_iter),
-                constrained=True,
-                projection_step=step,
-                under=True,
-            ),
-        },
-        title=title,
-        show_constraint=True,
-        # The projections move x_k by at most 0.05: magnify the box around the
-        # constrained minimum where they happen.
-        zoom=((0.8, 1.1), (-0.11, 0.19)),
-    )
