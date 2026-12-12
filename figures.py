@@ -3,10 +3,12 @@
     python figures.py               # every figure
     python figures.py projected     # only fig_projected (names: see FIGURES)
 
-Each figure is written as <file>.png and <file>.gif in the current directory.
+Each figure is written as images/<file>.png and images/<file>.gif, wherever the
+command is run from.
 """
 
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -32,6 +34,8 @@ from methods import (
 )
 from plot import Run, render
 
+IMAGES = Path(__file__).resolve().parent / "images"
+
 # Shared by the figures on the quadratic.
 X0 = np.array([2.5, 1.5])
 N_ITER = 100
@@ -50,7 +54,7 @@ def fig_step_size():
     problem = QUADRATIC
     render(
         problem,
-        "step_size",
+        IMAGES / "step_size",
         {
             # Four runs of the same method: one sequential palette of GD's
             # color, light for the smallest step, dark for the largest.
@@ -74,7 +78,7 @@ def fig_first_order():
     # 2 units in 100 iterations and never reach the minimum.
     render(
         problem,
-        "gd",
+        IMAGES / "gd",
         {
             "GD": gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER),
             "Momentum": momentum(problem.grad, X0, step=STEP, beta=0.9, n_iter=N_ITER),
@@ -91,7 +95,7 @@ def fig_newton_mm():
     problem = QUADRATIC
     render(
         problem,
-        "newton_mm",
+        IMAGES / "newton_mm",
         {
             "GD": gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER),
             # With the Lipschitz majorizer, MM is exactly GD with step 1/L: the
@@ -146,7 +150,7 @@ def fig_rosenbrock():
     # every iteration), 0.02 for Adam (a distance per coordinate), 1 for Newton.
     render(
         ROSENBROCK,
-        "rosenbrock",
+        IMAGES / "rosenbrock",
         rosenbrock_first_order_runs(),
         title=rf"{ROSENBROCK_TITLE},   $\eta = {ROSENBROCK_STEP}$",
         log_frames=ROSENBROCK_FRAMES,
@@ -173,7 +177,7 @@ def fig_rosenbrock_mm():
     12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations."""
     render(
         ROSENBROCK,
-        "rosenbrock_mm",
+        IMAGES / "rosenbrock_mm",
         rosenbrock_mm_runs(),
         title=ROSENBROCK_TITLE,
         log_frames=ROSENBROCK_FRAMES,
@@ -196,7 +200,7 @@ def fig_projected():
     # Each method is measured against the minimum of its own problem.
     render(
         problem,
-        "projected",
+        IMAGES / "projected",
         {
             "GD (unconstrained)": gradient_descent(problem.grad, x0, step=step, n_iter=N_ITER),
             "Projected gradient": Run(
@@ -249,7 +253,7 @@ def fig_kl():
     step to choose."""
     render(
         KL,
-        "kl",
+        IMAGES / "kl",
         kl_runs(),
         title=r"$f(h) = D_{\mathrm{KL}}(v \,|\, Wh)$ on $h \geq 0$,   $m = 20$",
         show_constraint=True,

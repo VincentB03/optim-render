@@ -413,7 +413,8 @@ def animate(
     plt.close(fig)
 
 
-def render(problem, name, trajectories, log_frames=None, **kwargs):
-    plot(problem, trajectories, name + ".png", **kwargs)
-    animate(problem, trajectories, name + ".gif", log_frames=log_frames, **kwargs)
+def render(problem, path, trajectories, log_frames=None, **kwargs):
+    # path: a Path without extension, whose folder exists.
+    plot(problem, trajectories, path.with_suffix(".png"), **kwargs)
+    animate(problem, trajectories, path.with_suffix(".gif"), log_frames=log_frames, **kwargs)
 

@@ -55,11 +55,11 @@ Everything about the step size is in these two factors. The iterates converge wh
 | 0.09 | 0.82 | −0.8 | y changes sign at every step, but both shrink well |
 | 0.11 | 0.78 | −1.2 | y grows: divergence |
 
-![Gradient descent with four steps](step_size.gif)
+![Gradient descent with four steps](images/step_size.gif)
 
 > **Takeaway.** Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the larger step converges faster here even though it zigzags, and just above it the iterates diverge.
 
-**What to watch** ([still image](step_size.png); darker means a larger step)
+**What to watch** ([still image](images/step_size.png); darker means a larger step)
 
 1. The palest path curves down to the x-axis, then crawls along it: the steep direction is solved quickly, the flat one is not.
 2. The path for η = 0.09 jumps from one side of the valley to the other. It looks clumsy, yet on the right it has the steepest line: the gap is about 10⁻⁶ after 40 iterations.
@@ -112,11 +112,11 @@ At k = 2, momentum is exactly at the bottom of the valley, y = 0, but at full sp
 
 As for Adam (with η = 0.1), its first step goes to (2.4, 1.4): 0.1 along each coordinate, even though the gradient is six times larger along y.
 
-![First-order methods on f(x, y) = x² + 10y²](gd.gif)
+![First-order methods on f(x, y) = x² + 10y²](images/gd.gif)
 
 > **Takeaway.** With the same step, momentum and Nesterov get close to the minimum much sooner than gradient descent, but f no longer decreases at every iteration.
 
-**What to watch** ([still image](gd.png))
+**What to watch** ([still image](images/gd.png))
 
 1. Momentum (orange) swings around the minimum like a ball in a bowl. On the right, its curve goes up and down for the same reason.
 2. Nesterov (purple) swings too, but with smaller loops.
@@ -164,11 +164,11 @@ g(x \mid x_k) = f(x_k) + \nabla f(x_k) \cdot (x - x_k) + \frac{L}{2} \, \lVert x
 
 Its minimizer is $x_k - \frac{1}{L} \nabla f(x_k)$. We know this formula: it is gradient descent with η = 1/L. Seen this way, lesson 1 was already about minimizing a model, the round one.
 
-![Newton and MM](newton_mm.gif)
+![Newton and MM](images/newton_mm.gif)
 
 > **Takeaway.** Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz majorizer is exactly gradient descent with step 1/L.
 
-**What to watch** ([still image](newton_mm.png))
+**What to watch** ([still image](images/newton_mm.png))
 
 1. Newton (brown) goes straight to the star in one step: f is quadratic, so the model *is* f.
 2. The dashed pink circles are the level sets of the majorizer (the Lipschitz majorizer, named after the constant L), and the pink cross is its minimizer, the next iterate. The majorizer is round, while the level sets of f are stretched ellipses: it has the right curvature along y, and ten times too much along x.
@@ -202,11 +202,11 @@ We start from (−1.5, 2), on the wrong side of the bend.
 
 Gradient descent, momentum and Nesterov use η = 0.001, Adam uses η = 0.02, and Newton takes its full step. The run lasts 3000 iterations, so the animation speeds up along the way.
 
-![First-order methods and Newton on Rosenbrock](rosenbrock.gif)
+![First-order methods and Newton on Rosenbrock](images/rosenbrock.gif)
 
 > **Takeaway.** In the curved valley of Rosenbrock, gradient descent with a stable step is still far from the minimum after 3000 iterations, momentum, Nesterov and Adam get within 1e-8 of it in 2000 to 2700 iterations, and Newton reaches it in fewer than 10, after one step out of the box.
 
-**What to watch** ([still image](rosenbrock.png))
+**What to watch** ([still image](images/rosenbrock.png))
 
 1. Gradient descent (the wide pale red line) falls into the valley at once, then crawls along the floor. It passes the bend but stops short of the star.
 2. Momentum and Nesterov first bounce between the walls. Once in the valley, their speed adds up in the direction of the floor: their gap goes below 10⁻⁸ around iteration 2000, and that of Adam around iteration 2600.
@@ -226,11 +226,11 @@ Trying steps like this is called **backtracking**.
 
 **MM** is safe by construction, as long as its majorizer lies above f. The round bowl must then be as curved as f is at its most curved point. Over the whole box, that is L = 5327, reached in the bottom corners, where no iterate ever goes.
 
-![Lipschitz MM against damped Newton on Rosenbrock](rosenbrock_mm.gif)
+![Lipschitz MM against damped Newton on Rosenbrock](images/rosenbrock_mm.gif)
 
 > **Takeaway.** The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327 MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from 12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations.
 
-**What to watch** ([still image](rosenbrock_mm.png))
+**What to watch** ([still image](images/rosenbrock_mm.png))
 
 1. Damped Newton (cyan) takes the same first step as Newton. The second one, which threw Newton out of the box, is cut to 1/8 of its length.
 2. It then follows the bend of the valley in moderate steps, and takes full ones near the minimum, where the model is accurate. It arrives at iteration 22: later than Newton, but f has decreased at every step.
@@ -259,11 +259,11 @@ x_{k+1} = P\big(x_k - \eta \, \nabla f(x_k)\big)
 
 **One step by hand.** From (−0.5, 2.5), the gradient is (−1, 50). With η = 0.09, the gradient step lands at (−0.41, −2), far outside: the sum of its coordinates is −2.41, and 3.41 is missing to reach 1. The closest allowed point is found by moving perpendicularly to the boundary, so each coordinate gets half of what is missing, 1.705. The next iterate is (1.295, −0.295).
 
-![Projected gradient on x + y ≥ 1](projected.gif)
+![Projected gradient on x + y ≥ 1](images/projected.gif)
 
 > **Takeaway.** Projected gradient takes the gradient step, then projects it: its first step lands far outside the constraint and is brought back onto the boundary, and it reaches the constrained minimum in a few iterations, while gradient descent zigzags toward the unconstrained one.
 
-**What to watch** ([still image](projected.png); the allowed set is in blue)
+**What to watch** ([still image](images/projected.png); the allowed set is in blue)
 
 1. Gradient descent (red) ignores the constraint and goes to the hollow star. Its first iterate is also the intermediate point of projected gradient.
 2. The dotted green segments are the projections. The first one is the step we computed; it meets the boundary at a right angle.
@@ -301,11 +301,11 @@ h_j \leftarrow h_j \times \frac{\sum_i W_{ij} \, v_i / (Wh)_i}{\sum_i W_{ij}}
 
 **Read the formula.** The ratio $v_i / (Wh)_i$ compares what was observed with what h predicts. If h predicts too little, the ratios are above 1 and $h_j$ grows; too much, and it shrinks. The factor is a weighted average of these ratios, so it is positive, and a positive h stays positive. No projection, no step size. From the starting point (0.5, 2.5), the first factors are about 1.02 and 0.63: h₁ hardly moves, and h₂ drops to 1.56.
 
-![MM and projected gradient on a KL regression](kl.gif)
+![MM and projected gradient on a KL regression](images/kl.gif)
 
 > **Takeaway.** The multiplicative MM update keeps h > 0 for free, has no step to tune and decreases f at every iteration, but only approaches the active constraint h₂ = 0 geometrically, while projected gradient with backtracking lands on it exactly after 5 iterations and converges about three times faster here, at the price of an initial step to choose.
 
-**What to watch** ([still image](kl.png); the allowed set is in blue)
+**What to watch** ([still image](images/kl.png); the allowed set is in blue)
 
 1. The dashed pink curves are the level sets of the majorizer. Compare with lesson 3: they are no longer circles. This majorizer adapts to the function, and MM now takes real steps.
 2. MM (pink) goes smoothly down to the star. Near the axis, each step multiplies h₂ by about 0.82: after 150 iterations it is around 3 × 10⁻¹³, and never 0.
