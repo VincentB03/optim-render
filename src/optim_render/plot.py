@@ -1,16 +1,20 @@
 """Two-panel figures and GIFs: the plotting library. The figures themselves are
 in figures.py."""
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from io import BytesIO
-from typing import Callable, Optional
+from pathlib import Path
+from typing import Any
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.animation import AbstractMovieWriter, FuncAnimation
+from matplotlib.axes import Axes
 from matplotlib.colors import LogNorm, to_rgb
 from PIL import Image
 
+from .problems import Coordinates, Problem
 
 # One fixed color per method, the same in every figure.
 COLORS = {
@@ -44,18 +48,18 @@ class Run:
     dashed: bool = False
     # majorant(x, x_k) = g(x | x_k), for an MM run: animate() draws its level
     # sets around the current iterate x_k, and its minimizer x_{k+1}.
-    majorant: Optional[Callable] = None
+    majorant: Callable[[Coordinates, np.ndarray], float | np.ndarray] | None = None
     # For a projected-gradient run with this step: draw, at each iteration, the
     # dotted segment from x_k - step * grad f(x_k) to its projection x_{k+1}.
     # A number, or an array with the step of each iteration (backtracking).
-    projection_step: Optional[float | np.ndarray] = None
+    projection_step: float | np.ndarray | None = None
     # Wider, translucent line drawn below the others, so that a line running
     # over it (GD before it reaches the constraint) stays visible.
     under: bool = False
     # For several runs of one method (GD with different steps): a number in
     # [0, 1] that picks the run's color in a sequential palette of the method's
     # color, from light (0) to dark (1). None: the method's color.
-    shade: Optional[float] = None
+    shade: float | None = None
 
 
 # Levels of g(. | x_k) drawn by animate(): g_min + MAJORANT_LEVELS * (f(x_k) - g_min).
@@ -63,7 +67,7 @@ class Run:
 MAJORANT_LEVELS = np.array([0.1, 0.3, 0.6, 1.0, 1.6])
 
 
-def color_of(label, shade=None):
+def color_of(label: str, shade: float | None = None) -> tuple[float, float, float]:
     # The method name is the part before " (": "GD (unconstrained)" is red like "GD".
     color = np.array(to_rgb(COLORS[label.split(" (")[0]]))
     if shade is None:
@@ -78,7 +82,7 @@ def color_of(label, shade=None):
     return tuple(color + (dark - color) * (shade - 0.5) / 0.5)
 
 
-def draw_feasible_set(ax, problem, X, Y):
+def draw_feasible_set(ax: Axes, problem: Problem, X: np.ndarray, Y: np.ndarray) -> None:
     # Shade the feasible set {value >= 0} in pale blue, with a sharp boundary.
     V = problem.project.value((X, Y))
     ax.contourf(X, Y, V, levels=[0, np.inf], colors=["#d6e6f7"], zorder=1)
@@ -97,7 +101,9 @@ def _draw_majorant(ax, run, k, X, Y, color):
         return []
     G = run.majorant((X, Y), x_k)
     levels = g_min + MAJORANT_LEVELS * spread
-    cs = ax.contour(X, Y, G, levels=levels, colors=[color], linewidths=0.8, linestyles="--", zorder=3)
+    cs = ax.contour(
+        X, Y, G, levels=levels, colors=[color], linewidths=0.8, linestyles="--", zorder=3
+    )
     (argmin,) = ax.plot(*x_next, "x", color=color, markersize=8, mew=1.8, zorder=6)
     return [cs, argmin]
 
@@ -108,7 +114,7 @@ def _projection_segments(ax, problem, run):
     # line, empty, and the points that draw(k) reveals.
     xs = run.xs
     steps = np.broadcast_to(run.projection_step, (len(xs) - 1,))
-    z = np.array([x - step * problem.grad(x) for x, step in zip(xs[:-1], steps)])
+    z = np.array([x - step * problem.grad(x) for x, step in zip(xs[:-1], steps, strict=True)])
     gaps = np.full_like(z, np.nan)
     points = np.stack([z, xs[1:], gaps], axis=1).reshape(-1, 2)
     (line,) = ax.plot([], [], ":", color="darkgreen", lw=1.2, zorder=6.5)
@@ -334,7 +340,13 @@ def _figure(problem, trajectories, title, show_constraint, with_majorant=False):
     return fig, draw, n_frames
 
 
-def plot(problem, trajectories, filename, title, show_constraint=False):
+def plot(
+    problem: Problem,
+    trajectories: Mapping[str, np.ndarray | Run],
+    filename: Path,
+    title: str,
+    show_constraint: bool = False,
+) -> None:
     fig, draw, n_frames = _figure(problem, trajectories, title, show_constraint)
     draw(n_frames - 1)
     fig.savefig(filename, dpi=150)
@@ -388,7 +400,7 @@ class GifWriter(AbstractMovieWriter):
         return image
 
 
-def log_spaced(n, count):
+def log_spaced(n: int, count: int) -> np.ndarray:
     """Iterations to show among 0..n-1 with about count frames: 0, then
     iterations evenly spaced on a log scale up to n - 1. The first ones are
     consecutive (rounding merges them), the last ones far apart."""
@@ -397,14 +409,18 @@ def log_spaced(n, count):
 
 
 def animate(
-    problem, trajectories, filename, title, show_constraint=False, fps=20, log_frames=None
-):
+    problem: Problem,
+    trajectories: Mapping[str, np.ndarray | Run],
+    filename: Path,
+    title: str,
+    show_constraint: bool = False,
+    fps: int = 20,
+    log_frames: int | None = None,
+) -> None:
     # log_frames: if given, the GIF shows only about that many iterations,
     # spaced on a log scale (log_spaced), to keep long runs light. Each frame
     # still draws every iteration up to its own: the trajectories are unchanged.
-    fig, draw, n_frames = _figure(
-        problem, trajectories, title, show_constraint, with_majorant=True
-    )
+    fig, draw, n_frames = _figure(problem, trajectories, title, show_constraint, with_majorant=True)
     frames = range(n_frames) if log_frames is None else log_spaced(n_frames, log_frames)
     anim = FuncAnimation(fig, draw, frames=frames, interval=1000 / fps, blit=True)
     # dpi given explicitly: by default the GIF takes fig.dpi, which some
@@ -413,8 +429,13 @@ def animate(
     plt.close(fig)
 
 
-def render(problem, path, trajectories, log_frames=None, **kwargs):
+def render(
+    problem: Problem,
+    path: Path,
+    trajectories: Mapping[str, np.ndarray | Run],
+    log_frames: int | None = None,
+    **kwargs: Any,
+) -> None:
     # path: a Path without extension, whose folder exists.
     plot(problem, trajectories, path.with_suffix(".png"), **kwargs)
     animate(problem, trajectories, path.with_suffix(".gif"), log_frames=log_frames, **kwargs)
-

@@ -4,6 +4,7 @@ Each function writes <folder>/<file>.png and <folder>/<file>.gif. The command
 line that calls them is in __main__.py.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -11,8 +12,8 @@ import numpy as np
 from .methods import (
     adam,
     gradient_descent,
-    momentum,
     mm,
+    momentum,
     nesterov,
     newton,
     newton_backtracking,
@@ -41,7 +42,7 @@ QUADRATIC_TITLE = rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {STEP}$"
 STEP_SIZES = (0.02, 0.05, 0.09, 0.11)
 
 
-def fig_step_size(folder):
+def fig_step_size(folder: Path) -> None:
     """Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the
     larger step converges faster here even though it zigzags, and just above it the
     iterates diverge."""
@@ -62,7 +63,7 @@ def fig_step_size(folder):
     )
 
 
-def fig_first_order(folder):
+def fig_first_order(folder: Path) -> None:
     """With the same step, momentum and Nesterov get close to the minimum much sooner than
     gradient descent, but f no longer decreases at every iteration."""
     problem = QUADRATIC
@@ -83,7 +84,7 @@ def fig_first_order(folder):
     )
 
 
-def fig_newton_mm(folder):
+def fig_newton_mm(folder: Path) -> None:
     """Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz
     majorizer is exactly gradient descent with step 1/L."""
     problem = QUADRATIC
@@ -118,7 +119,7 @@ ROSENBROCK_TITLE = r"$f(x, y) = (1 - x)^2 + 100\,(y - x^2)^2$"
 ROSENBROCK_FRAMES = 150
 
 
-def rosenbrock_first_order_runs():
+def rosenbrock_first_order_runs() -> dict[str, np.ndarray | Run]:
     """The runs of fig_rosenbrock, by label (also used by the tests)."""
     problem, x0, n_iter, step = ROSENBROCK, ROSENBROCK_X0, ROSENBROCK_N_ITER, ROSENBROCK_STEP
     return {
@@ -134,7 +135,7 @@ def rosenbrock_first_order_runs():
     }
 
 
-def fig_rosenbrock(folder):
+def fig_rosenbrock(folder: Path) -> None:
     """In the curved valley of Rosenbrock, gradient descent with a stable step is still far
     from the minimum after 3000 iterations, momentum, Nesterov and Adam get within 1e-8
     of it in 2000 to 2700 iterations, and Newton reaches it in fewer than 10, after one
@@ -151,7 +152,7 @@ def fig_rosenbrock(folder):
     )
 
 
-def rosenbrock_mm_runs():
+def rosenbrock_mm_runs() -> dict[str, Run]:
     """The runs of fig_rosenbrock_mm, by label (also used by the tests)."""
     problem, x0, n_iter = ROSENBROCK, ROSENBROCK_X0, ROSENBROCK_N_ITER
     return {
@@ -165,7 +166,7 @@ def rosenbrock_mm_runs():
     }
 
 
-def fig_rosenbrock_mm(folder):
+def fig_rosenbrock_mm(folder: Path) -> None:
     """The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327
     MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from
     12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations."""
@@ -184,7 +185,7 @@ PROJECTED_X0 = np.array([-0.5, 2.5])
 PROJECTED_STEP = 0.09
 
 
-def fig_projected(folder):
+def fig_projected(folder: Path) -> None:
     """Projected gradient takes the gradient step, then projects it: its first step lands
     far outside the constraint and is brought back onto the boundary, and it reaches the
     constrained minimum in a few iterations, while gradient descent zigzags toward the
@@ -215,7 +216,7 @@ KL_N_ITER = 150
 KL_STEP0 = 0.25
 
 
-def kl_runs():
+def kl_runs() -> dict[str, Run]:
     """The runs of fig_kl, by label (also used by the tests)."""
     problem, x0, n_iter = KL, KL_X0, KL_N_ITER
     # Initial step of the backtracking: 0.25. With 1, it converges too, but its
@@ -239,7 +240,7 @@ def kl_runs():
     }
 
 
-def fig_kl(folder):
+def fig_kl(folder: Path) -> None:
     """The multiplicative MM update keeps h > 0 for free, has no step to tune and decreases
     f at every iteration, but only approaches the active constraint h₂ = 0
     geometrically, while projected gradient with backtracking lands on it exactly after
@@ -269,6 +270,6 @@ FIGURES = {
 }
 
 
-def lesson(figure):
+def lesson(figure: Callable[[Path], None]) -> str:
     """The lesson of a figure: its docstring, on one line."""
     return " ".join(figure.__doc__.split())

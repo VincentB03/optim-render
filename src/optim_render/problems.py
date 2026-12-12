@@ -1,36 +1,50 @@
 """Test problems. A Problem bundles a function, its derivatives and the facts
 the figures and the tests need about it (minimizer, Lipschitz constant, box)."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional, Tuple
+from typing import Protocol, TypeAlias
 
 import numpy as np
+
+# Where a function accepts them, the two coordinates of one point (an array of
+# shape (2,) or a pair of numbers), or those of a whole grid (two arrays of the
+# same shape).
+Coordinates: TypeAlias = np.ndarray | tuple[np.ndarray, np.ndarray] | tuple[float, float]
+
+
+class Constraint(Protocol):
+    """A feasible set: value(p) >= 0 exactly on it, and calling it projects a point onto it."""
+
+    def value(self, p: Coordinates) -> float | np.ndarray: ...
+
+    def __call__(self, p: np.ndarray) -> np.ndarray: ...
 
 
 @dataclass
 class Problem:
     name: str
     # f(p) with p = (x, y): two scalars, or two arrays of the same shape (a grid).
-    f: Callable
-    grad: Callable  # grad(p) -> array of shape (2,)
-    hess: Callable  # hess(p) -> array of shape (2, 2)
-    xlim: Tuple[float, float]  # plotting box
-    ylim: Tuple[float, float]
+    f: Callable[[Coordinates], float | np.ndarray]
+    grad: Callable[[Coordinates], np.ndarray]  # grad(p) -> array of shape (2,)
+    hess: Callable[[Coordinates], np.ndarray]  # hess(p) -> array of shape (2, 2)
+    xlim: tuple[float, float]  # plotting box
+    ylim: tuple[float, float]
     # Lipschitz constant of grad. If grad is not globally Lipschitz, a bound
     # valid on the plotting box; None if there is none (KL: grad blows up at 0).
-    L: Optional[float] = None
+    L: float | None = None
     # Unconstrained minimizer and f there; None if there is none to show
     # (KL: the problem only makes sense on h >= 0).
-    x_star: Optional[np.ndarray] = None
-    f_star: Optional[float] = None
+    x_star: np.ndarray | None = None
+    f_star: float | None = None
     # Optional constraint: project(p) is the orthogonal projection onto the
     # feasible set, and project.value(p) >= 0 exactly on that set (used to draw it).
-    project: Optional[Callable] = None
-    x_star_constrained: Optional[np.ndarray] = None  # minimizer on the feasible set
-    axis_labels: Tuple[str, str] = ("x", "y")  # names of the two coordinates
+    project: Constraint | None = None
+    x_star_constrained: np.ndarray | None = None  # minimizer on the feasible set
+    axis_labels: tuple[str, str] = ("x", "y")  # names of the two coordinates
 
     @property
-    def f_star_constrained(self):
+    def f_star_constrained(self) -> float:
         return self.f(self.x_star_constrained)
 
 
@@ -41,12 +55,12 @@ class HalfPlane:
     a: np.ndarray
     b: float
 
-    def value(self, p):
+    def value(self, p: Coordinates) -> float | np.ndarray:
         # a·p - b, >= 0 on the set. Like f, accepts a grid p = (X, Y).
         x, y = p
         return self.a[0] * x + self.a[1] * y - self.b
 
-    def __call__(self, p):
+    def __call__(self, p: np.ndarray) -> np.ndarray:
         # Orthogonal projection. If p violates the constraint, move it back
         # onto the line a·p = b along the normal a.
         gap = self.b - self.a @ p
@@ -59,20 +73,20 @@ class HalfPlane:
 class Orthant:
     """The set {p : p >= 0}. Calling it projects a point onto the set."""
 
-    def value(self, p):
+    def value(self, p: Coordinates) -> float | np.ndarray:
         # min(x, y), >= 0 on the set. Like f, accepts a grid p = (X, Y).
         x, y = p
         return np.minimum(x, y)
 
-    def __call__(self, p):
+    def __call__(self, p: np.ndarray) -> np.ndarray:
         # Orthogonal projection: negative coordinates are set to 0.
         return np.maximum(p, 0.0)
 
 
-def lipschitz_mm_step(problem):
+def lipschitz_mm_step(problem: Problem) -> Callable[[np.ndarray], np.ndarray]:
     """Returns x_k -> argmin of the Lipschitz majorizer of problem.f at x_k (for methods.mm)."""
 
-    def argmin_majorant(x_k):
+    def argmin_majorant(x_k: np.ndarray) -> np.ndarray:
         # g(x | x_k) = f(x_k) + grad(x_k)·(x - x_k) + L/2 * ||x - x_k||^2.
         # Its minimizer is found by setting its gradient to zero.
         return x_k - problem.grad(x_k) / problem.L
@@ -80,12 +94,14 @@ def lipschitz_mm_step(problem):
     return argmin_majorant
 
 
-def lipschitz_majorant(problem):
+def lipschitz_majorant(
+    problem: Problem,
+) -> Callable[[Coordinates, np.ndarray], float | np.ndarray]:
     """Returns majorant(x, x_k) = g(x | x_k), the quadratic Lipschitz majorizer
     of problem.f at x_k. x is p = (x, y) as for f: two scalars, or two arrays of
     the same shape (a grid); x_k is an array of shape (2,)."""
 
-    def majorant(x, x_k):
+    def majorant(x: Coordinates, x_k: np.ndarray) -> float | np.ndarray:
         # f(x_k) + grad(x_k)·(x - x_k) + L/2 * ||x - x_k||^2, written coordinate
         # by coordinate so that it also works when x is a grid (X, Y).
         g = problem.grad(x_k)
@@ -98,17 +114,17 @@ def lipschitz_majorant(problem):
 # --- Quadratic: f(x, y) = x² + 10y² -----------------------------------------
 
 
-def quadratic_f(p):
+def quadratic_f(p: Coordinates) -> float | np.ndarray:
     x, y = p
     return x**2 + 10 * y**2
 
 
-def quadratic_grad(p):
+def quadratic_grad(p: Coordinates) -> np.ndarray:
     x, y = p
     return np.array([2 * x, 20 * y])
 
 
-def quadratic_hess(p):
+def quadratic_hess(p: Coordinates) -> np.ndarray:
     return np.array([[2.0, 0.0], [0.0, 20.0]])
 
 
@@ -132,17 +148,17 @@ QUADRATIC = Problem(
 # --- Rosenbrock: f(x, y) = (a - x)² + b (y - x²)², a = 1, b = 100 ------------
 
 
-def rosenbrock_f(p, a=1.0, b=100.0):
+def rosenbrock_f(p: Coordinates, a: float = 1.0, b: float = 100.0) -> float | np.ndarray:
     x, y = p
     return (a - x) ** 2 + b * (y - x**2) ** 2
 
 
-def rosenbrock_grad(p, a=1.0, b=100.0):
+def rosenbrock_grad(p: Coordinates, a: float = 1.0, b: float = 100.0) -> np.ndarray:
     x, y = p
     return np.array([-2 * (a - x) - 4 * b * x * (y - x**2), 2 * b * (y - x**2)])
 
 
-def rosenbrock_hess(p, a=1.0, b=100.0):
+def rosenbrock_hess(p: Coordinates, a: float = 1.0, b: float = 100.0) -> np.ndarray:
     x, y = p
     return np.array(
         [
@@ -187,7 +203,7 @@ def _kl_wh(h):
     return np.multiply.outer(KL_W[:, 0], h1) + np.multiply.outer(KL_W[:, 1], h2)
 
 
-def kl_f(h):
+def kl_f(h: Coordinates) -> float | np.ndarray:
     wh = _kl_wh(h)
     v = KL_V.reshape((-1,) + (1,) * (wh.ndim - 1))
     # v log(v / Wh), with 0 log 0 = 0 where v = 0. np.where computes both
@@ -198,23 +214,23 @@ def kl_f(h):
     return (v_log - v + wh).sum(axis=0)
 
 
-def kl_grad(h):
+def kl_grad(h: Coordinates) -> np.ndarray:
     # ∂f/∂h_j = Σ_i W_ij (1 - v_i / (Wh)_i), that is Wᵀ(1 - v / (Wh)).
     return KL_W.T @ (1 - KL_V / (KL_W @ h))
 
 
-def kl_hess(h):
+def kl_hess(h: Coordinates) -> np.ndarray:
     # ∂²f/∂h_j∂h_l = Σ_i W_ij W_il v_i / (Wh)_i², that is Wᵀ diag(v / (Wh)²) W.
     return KL_W.T @ ((KL_V / (KL_W @ h) ** 2)[:, None] * KL_W)
 
 
-def kl_mm_step(h_k):
+def kl_mm_step(h_k: np.ndarray) -> np.ndarray:
     """The MM update h ← h ⊙ (Wᵀ(v / (W h))) / (Wᵀ1): the exact minimizer of
     kl_majorant(·, h_k) (for methods.mm)."""
     return h_k * (KL_W.T @ (KL_V / (KL_W @ h_k))) / KL_W.sum(axis=0)
 
 
-def kl_majorant(h, h_k):
+def kl_majorant(h: Coordinates, h_k: np.ndarray) -> float | np.ndarray:
     """g(h | h_k): the Jensen majorizer of f at h_k, for h_k > 0. h is p = (h_1, h_2)
     as for f: two scalars, or two arrays of the same shape (a grid).
 
@@ -240,13 +256,13 @@ def kl_majorant(h, h_k):
         return c + s[0] * h1 - a[0] * np.log(h1) + s[1] * h2 - a[1] * np.log(h2)
 
 
-def _kl_minimizer(h0=np.array([1.0, 1.0]), tol=1e-15, max_iter=100_000):
+def _kl_minimizer(tol=1e-15, max_iter=100_000):
     # The constrained minimizer, computed once by iterating MM until it no
     # longer moves (relative change below tol). MM keeps h > 0: a component
     # whose minimizer is 0 only tends to 0, linearly (here by 0.82 per step).
     # Such a component, below 1e-12 · max(h), is set to 0; one more MM step
     # then solves the remaining problem in h_1 exactly (h_1 = Σv / Σ_i W_i1).
-    h = h0
+    h = np.array([1.0, 1.0])
     for _ in range(max_iter):
         h_next = kl_mm_step(h)
         if np.abs(h_next - h).max() <= tol * np.abs(h).max():

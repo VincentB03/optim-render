@@ -1,6 +1,7 @@
 """Command line: python -m optim_render [figure ...] builds the figures of the course."""
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 from .figures import FIGURES, lesson
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGES = (ROOT if (ROOT / "pyproject.toml").is_file() else Path.cwd()) / "images"
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="python -m optim_render",
         description="Build the figures of the course, each as a PNG and a GIF.",

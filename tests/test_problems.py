@@ -1,7 +1,10 @@
 """Each Problem: derivatives, minimizers, projection and constraint."""
 
+from functools import partial
+
 import numpy as np
 import pytest
+from helpers import UNCONSTRAINED, numerical_grad, numerical_hess, problem_params, sample_points
 
 from optim_render.problems import (
     KL,
@@ -15,7 +18,6 @@ from optim_render.problems import (
     lipschitz_majorant,
     lipschitz_mm_step,
 )
-from helpers import UNCONSTRAINED, numerical_grad, numerical_hess, problem_params, sample_points
 
 CONSTRAINED = [p for p in PROBLEMS.values() if p.project is not None]
 
@@ -103,7 +105,9 @@ def test_kl_f_matches_its_formula_on_points_and_on_a_grid():
         pos = KL_V > 0
         expected = np.sum(KL_V[pos] * np.log(KL_V[pos] / wh[pos])) - KL_V.sum() + wh.sum()
         assert KL.f(h) == pytest.approx(expected, rel=1e-12)
-    np.testing.assert_allclose(F.ravel(), [KL.f(h) for h in np.column_stack([X.ravel(), Y.ravel()])])
+    np.testing.assert_allclose(
+        F.ravel(), [KL.f(h) for h in np.column_stack([X.ravel(), Y.ravel()])]
+    )
 
 
 def test_kl_majorant_touches_f_lies_above_it_and_is_minimized_by_the_mm_update():
@@ -118,7 +122,7 @@ def test_kl_majorant_touches_f_lies_above_it_and_is_minimized_by_the_mm_update()
         assert kl_majorant(h_next, h_k) <= G.min() + 1e-12  # minimized by the update
         # and exactly: the gradient of g(. | h_k) is 0 at the update.
         np.testing.assert_allclose(
-            numerical_grad(lambda h: kl_majorant(h, h_k), h_next), 0.0, atol=1e-6
+            numerical_grad(partial(kl_majorant, h_k=h_k), h_next), 0.0, atol=1e-6
         )
 
 

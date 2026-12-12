@@ -21,7 +21,6 @@ from optim_render.figures import (
     rosenbrock_first_order_runs,
     rosenbrock_mm_runs,
 )
-from optim_render.problems import KL, KL_W, QUADRATIC, ROSENBROCK, lipschitz_mm_step
 from optim_render.methods import (
     adam,
     gradient_descent,
@@ -31,6 +30,7 @@ from optim_render.methods import (
     projected_gradient,
     projected_gradient_backtracking,
 )
+from optim_render.problems import KL, KL_W, QUADRATIC, ROSENBROCK, lipschitz_mm_step
 
 
 def gap(problem, xs, f_star=None):
@@ -75,7 +75,11 @@ def test_step_size_the_larger_convergent_step_converges_faster():
     assert np.all(xs[1:, 1] * xs[:-1, 1] < 0)  # y changes sign at every iteration
     assert 1e-6 < final[2] < 2e-6  # "a gap of 1e-6 after 40 iterations"
     # A step multiplies x by 1 - 2η and y by 1 - 20η.
-    for step, (rate_x, rate_y) in {0.05: (0.9, 0.0), 0.09: (0.82, -0.8), 0.11: (0.78, -1.2)}.items():
+    for step, (rate_x, rate_y) in {
+        0.05: (0.9, 0.0),
+        0.09: (0.82, -0.8),
+        0.11: (0.78, -1.2),
+    }.items():
         x1 = gradient_descent(problem.grad, X0, step=step, n_iter=1)[1]
         np.testing.assert_allclose(x1, X0 * (rate_x, rate_y), atol=1e-15)
     # η = 0.05 = 1/L: y is 0 after one step. η = 0.11: out of the box at k = 4.
@@ -109,7 +113,9 @@ def test_rosenbrock_gd_crawls_momentum_nesterov_adam_converge_newton_is_fastest(
     values = {label: gap(problem, x) for label, x in xs.items()}
     # GD: a step slightly above 2 / the largest Hessian eigenvalue at x0, yet
     # stable (f decreases at every iteration), and still far from the minimum.
-    assert 2 / np.linalg.eigvalsh(problem.hess(ROSENBROCK_X0)).max() == pytest.approx(0.00096, abs=1e-5)
+    assert 2 / np.linalg.eigvalsh(problem.hess(ROSENBROCK_X0)).max() == pytest.approx(
+        0.00096, abs=1e-5
+    )
     assert np.all(np.diff(values["GD"]) <= 0)
     assert values["GD"][-1] > 1e-2
     assert xs["GD"][-1, 0] > 0  # past the bend of the valley, at x = 0
@@ -211,7 +217,7 @@ def test_kl_mm_stays_positive_while_projected_gradient_reaches_the_boundary_fast
     xs, steps = projected_gradient_backtracking(
         problem.f, problem.grad, problem.project, mm_run.xs[0], n_iter=150, return_steps=True
     )
-    starts = np.array([x - t * problem.grad(x) for x, t in zip(xs[:-1], steps)])
+    starts = np.array([x - t * problem.grad(x) for x, t in zip(xs[:-1], steps, strict=True)])
     assert starts[:, 1].min() == pytest.approx(-1.89, abs=0.01)
     # About three times faster: 25 against 77 iterations to 1e-6, 52 against
     # 147 to 1e-12.
@@ -237,9 +243,18 @@ def test_readme_steps_by_hand():
     assert etas[factors.argmin()] == pytest.approx(1 / 11, abs=1e-5)
     assert factors.min() == pytest.approx(9 / 11, abs=1e-4)
     # Lesson 2: the table of the first three steps, and Adam's first step.
-    close(gradient_descent(grad, X0, step=STEP, n_iter=3)[1:], [(2.40, 0.90), (2.30, 0.54), (2.21, 0.32)])
-    close(momentum(grad, X0, step=STEP, beta=0.9, n_iter=3)[1:], [(2.40, 0.90), (2.21, 0), (1.96, -0.81)])
-    close(nesterov(grad, X0, step=STEP, beta=0.9, n_iter=3)[1:], [(2.40, 0.90), (2.22, 0.22), (1.97, -0.24)])
+    close(
+        gradient_descent(grad, X0, step=STEP, n_iter=3)[1:],
+        [(2.40, 0.90), (2.30, 0.54), (2.21, 0.32)],
+    )
+    close(
+        momentum(grad, X0, step=STEP, beta=0.9, n_iter=3)[1:],
+        [(2.40, 0.90), (2.21, 0), (1.96, -0.81)],
+    )
+    close(
+        nesterov(grad, X0, step=STEP, beta=0.9, n_iter=3)[1:],
+        [(2.40, 0.90), (2.22, 0.22), (1.97, -0.24)],
+    )
     close(adam(grad, X0, step=0.1, n_iter=1)[1], (2.4, 1.4), 1e-6)
     # Lesson 5: the gradient step, its projection, the gradient at the
     # constrained minimum, and the projection of the unconstrained one.
@@ -270,7 +285,7 @@ def test_readme_rosenbrock_curvatures_and_newton_steps():
     damped = rosenbrock_mm_runs()["Damped Newton (Armijo)"].xs
     np.testing.assert_allclose(damped[1], xs[1])
     np.testing.assert_allclose(damped[2] - damped[1], (xs[2] - xs[1]) / 8)
-    for x, x_next in zip(damped[19:21], damped[20:22]):
+    for x, x_next in zip(damped[19:21], damped[20:22], strict=True):
         np.testing.assert_allclose(x_next, x - np.linalg.solve(problem.hess(x), problem.grad(x)))
     assert np.all(np.diff(problem.f(damped[:23].T)) < 0)
     assert 2 / problem.L == pytest.approx(0.0004, abs=3e-5)
@@ -282,6 +297,6 @@ def test_readme_states_the_lesson_of_each_figure_under_its_gif():
     gifs = [i for i, line in enumerate(lines) if line.startswith("![") and line.endswith(".gif)")]
     assert len(gifs) == len(FIGURES)
     # In the order of FIGURES, each GIF followed by a blank line and its lesson.
-    for i, figure in zip(gifs, FIGURES.values()):
+    for i, figure in zip(gifs, FIGURES.values(), strict=True):
         assert lines[i + 1] == ""
         assert lines[i + 2] == "> **Takeaway.** " + lesson(figure)

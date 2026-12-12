@@ -1,2 +1,17 @@
+# Python
 __pycache__/
+*.egg-info/
+build/
+dist/
+
+# Tools
 .pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# macOS
+.DS_Store
