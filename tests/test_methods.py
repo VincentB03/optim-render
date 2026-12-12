@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from functions import KL, QUADRATIC, ROSENBROCK, kl_mm_step, lipschitz_mm_step
+from optim_render.problems import KL, QUADRATIC, ROSENBROCK, kl_mm_step, lipschitz_mm_step
 from helpers import UNCONSTRAINED, WITH_L, problem_params, sample_points
-from methods import mm, newton, newton_backtracking, projected_gradient_backtracking
+from optim_render.methods import mm, newton, newton_backtracking, projected_gradient_backtracking
 
 
 @pytest.mark.parametrize("problem", problem_params(WITH_L))

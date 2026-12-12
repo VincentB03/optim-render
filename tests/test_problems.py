@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from functions import (
+from optim_render.problems import (
     KL,
     KL_V,
     KL_W,

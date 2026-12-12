@@ -1,27 +1,14 @@
 """The figures of the README, one function per figure.
 
-    python src/figures.py               # every figure
-    python src/figures.py projected     # only fig_projected (names: see FIGURES)
-
-Each figure is written as images/<file>.png and images/<file>.gif, wherever the
-command is run from.
+Each function writes <folder>/<file>.png and <folder>/<file>.gif. The command
+line that calls them is in __main__.py.
 """
 
-import sys
 from pathlib import Path
 
 import numpy as np
 
-from functions import (
-    KL,
-    QUADRATIC,
-    ROSENBROCK,
-    kl_majorant,
-    kl_mm_step,
-    lipschitz_majorant,
-    lipschitz_mm_step,
-)
-from methods import (
+from .methods import (
     adam,
     gradient_descent,
     momentum,
@@ -32,9 +19,16 @@ from methods import (
     projected_gradient,
     projected_gradient_backtracking,
 )
-from plot import Run, render
-
-IMAGES = Path(__file__).resolve().parent.parent / "images"
+from .plot import Run, render
+from .problems import (
+    KL,
+    QUADRATIC,
+    ROSENBROCK,
+    kl_majorant,
+    kl_mm_step,
+    lipschitz_majorant,
+    lipschitz_mm_step,
+)
 
 # Shared by the figures on the quadratic.
 X0 = np.array([2.5, 1.5])
@@ -47,14 +41,14 @@ QUADRATIC_TITLE = rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {STEP}$"
 STEP_SIZES = (0.02, 0.05, 0.09, 0.11)
 
 
-def fig_step_size():
+def fig_step_size(folder):
     """Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the
     larger step converges faster here even though it zigzags, and just above it the
     iterates diverge."""
     problem = QUADRATIC
     render(
         problem,
-        IMAGES / "step_size",
+        folder / "step_size",
         {
             # Four runs of the same method: one sequential palette of GD's
             # color, light for the smallest step, dark for the largest.
@@ -68,7 +62,7 @@ def fig_step_size():
     )
 
 
-def fig_first_order():
+def fig_first_order(folder):
     """With the same step, momentum and Nesterov get close to the minimum much sooner than
     gradient descent, but f no longer decreases at every iteration."""
     problem = QUADRATIC
@@ -78,7 +72,7 @@ def fig_first_order():
     # 2 units in 100 iterations and never reach the minimum.
     render(
         problem,
-        IMAGES / "gd",
+        folder / "gd",
         {
             "GD": gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER),
             "Momentum": momentum(problem.grad, X0, step=STEP, beta=0.9, n_iter=N_ITER),
@@ -89,13 +83,13 @@ def fig_first_order():
     )
 
 
-def fig_newton_mm():
+def fig_newton_mm(folder):
     """Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz
     majorizer is exactly gradient descent with step 1/L."""
     problem = QUADRATIC
     render(
         problem,
-        IMAGES / "newton_mm",
+        folder / "newton_mm",
         {
             "GD": gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER),
             # With the Lipschitz majorizer, MM is exactly GD with step 1/L: the
@@ -140,7 +134,7 @@ def rosenbrock_first_order_runs():
     }
 
 
-def fig_rosenbrock():
+def fig_rosenbrock(folder):
     """In the curved valley of Rosenbrock, gradient descent with a stable step is still far
     from the minimum after 3000 iterations, momentum, Nesterov and Adam get within 1e-8
     of it in 2000 to 2700 iterations, and Newton reaches it in fewer than 10, after one
@@ -150,7 +144,7 @@ def fig_rosenbrock():
     # every iteration), 0.02 for Adam (a distance per coordinate), 1 for Newton.
     render(
         ROSENBROCK,
-        IMAGES / "rosenbrock",
+        folder / "rosenbrock",
         rosenbrock_first_order_runs(),
         title=rf"{ROSENBROCK_TITLE},   $\eta = {ROSENBROCK_STEP}$",
         log_frames=ROSENBROCK_FRAMES,
@@ -171,13 +165,13 @@ def rosenbrock_mm_runs():
     }
 
 
-def fig_rosenbrock_mm():
+def fig_rosenbrock_mm(folder):
     """The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327
     MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from
     12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations."""
     render(
         ROSENBROCK,
-        IMAGES / "rosenbrock_mm",
+        folder / "rosenbrock_mm",
         rosenbrock_mm_runs(),
         title=ROSENBROCK_TITLE,
         log_frames=ROSENBROCK_FRAMES,
@@ -190,7 +184,7 @@ PROJECTED_X0 = np.array([-0.5, 2.5])
 PROJECTED_STEP = 0.09
 
 
-def fig_projected():
+def fig_projected(folder):
     """Projected gradient takes the gradient step, then projects it: its first step lands
     far outside the constraint and is brought back onto the boundary, and it reaches the
     constrained minimum in a few iterations, while gradient descent zigzags toward the
@@ -200,7 +194,7 @@ def fig_projected():
     # Each method is measured against the minimum of its own problem.
     render(
         problem,
-        IMAGES / "projected",
+        folder / "projected",
         {
             "GD (unconstrained)": gradient_descent(problem.grad, x0, step=step, n_iter=N_ITER),
             "Projected gradient": Run(
@@ -245,7 +239,7 @@ def kl_runs():
     }
 
 
-def fig_kl():
+def fig_kl(folder):
     """The multiplicative MM update keeps h > 0 for free, has no step to tune and decreases
     f at every iteration, but only approaches the active constraint h₂ = 0
     geometrically, while projected gradient with backtracking lands on it exactly after
@@ -253,7 +247,7 @@ def fig_kl():
     step to choose."""
     render(
         KL,
-        IMAGES / "kl",
+        folder / "kl",
         kl_runs(),
         title=r"$f(h) = D_{\mathrm{KL}}(v \,|\, Wh)$ on $h \geq 0$,   $m = 20$",
         show_constraint=True,
@@ -278,21 +272,3 @@ FIGURES = {
 def lesson(figure):
     """The lesson of a figure: its docstring, on one line."""
     return " ".join(figure.__doc__.split())
-
-
-def main(names):
-    if any(name in ("-h", "--help") for name in names):
-        print(__doc__)
-        for name, f in FIGURES.items():
-            print(f"{name}: {lesson(f)}")
-        return
-    unknown = [name for name in names if name not in FIGURES]
-    if unknown:
-        sys.exit(f"unknown figure: {', '.join(unknown)}. Figures: {', '.join(FIGURES)}")
-    for name in names or FIGURES:
-        print(f"{name}: {lesson(FIGURES[name])}")
-        FIGURES[name]()
-
-
-if __name__ == "__main__":
-    main(sys.argv[1:])

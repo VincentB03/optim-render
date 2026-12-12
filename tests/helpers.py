@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from functions import PROBLEMS
+from optim_render.problems import PROBLEMS
 
 
 def problem_params(problems=None):

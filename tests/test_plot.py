@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from plot import log_spaced
+from optim_render.plot import log_spaced
 
 
 def test_log_spaced_frames_start_at_0_end_at_the_last_iteration_and_thin_out():

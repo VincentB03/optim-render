@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "optim-render"
+version = "0.1.0"
+description = "A visual course on optimization in two dimensions: the methods and their animated figures"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Vincent Brunet" }]
+dependencies = [
+    "numpy>=1.23",
+    "matplotlib>=3.8",  # ContourSet.remove(), used by the animations
+    "pillow>=9.1",  # Image.Dither
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    # One minor version: the next ones may format the code differently.
+    "ruff>=0.17.7,<0.18",
+]
+
+[project.urls]
+Repository = "https://github.com/VincentB03/optim-render"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/optim_render"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pyupgrade, bugbear
+select = ["E", "W", "F", "I", "UP", "B"]

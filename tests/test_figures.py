@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from figures import (
+from optim_render.figures import (
     FIGURES,
     KL_STEP0,
     N_ITER,
@@ -21,8 +21,8 @@ from figures import (
     rosenbrock_first_order_runs,
     rosenbrock_mm_runs,
 )
-from functions import KL, KL_W, QUADRATIC, ROSENBROCK, lipschitz_mm_step
-from methods import (
+from optim_render.problems import KL, KL_W, QUADRATIC, ROSENBROCK, lipschitz_mm_step
+from optim_render.methods import (
     adam,
     gradient_descent,
     mm,
@@ -277,7 +277,7 @@ def test_readme_rosenbrock_curvatures_and_newton_steps():
 
 
 def test_readme_states_the_lesson_of_each_figure_under_its_gif():
-    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
     lines = readme.splitlines()
     gifs = [i for i, line in enumerate(lines) if line.startswith("![") and line.endswith(".gif)")]
     assert len(gifs) == len(FIGURES)
