@@ -4,8 +4,11 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  pytest:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -14,7 +17,45 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Install dependencies
+      - name: Install the package
+        run: pip install -e ".[dev]"
+      - name: Check the code
+        run: ruff check
+      - name: Check the formatting
+        run: ruff format --check
+
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install the package
         run: pip install -e ".[dev]"
       - name: Run the tests
         run: pytest
+
+  figures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install the package
+        run: pip install -e .
+      # Checks that every figure builds. The files are not compared with those of
+      # images/: their bytes depend on the versions of matplotlib and Pillow.
+      - name: Build every figure in a temporary folder
+        run: |
+          python -m optim_render --output "$RUNNER_TEMP/figures"
+          ls -l "$RUNNER_TEMP/figures"
