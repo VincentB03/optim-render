@@ -277,7 +277,7 @@ def test_readme_rosenbrock_curvatures_and_newton_steps():
 
 
 def test_readme_states_the_lesson_of_each_figure_under_its_gif():
-    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
     lines = readme.splitlines()
     gifs = [i for i, line in enumerate(lines) if line.startswith("![") and line.endswith(".gif)")]
     assert len(gifs) == len(FIGURES)

@@ -1,7 +1,7 @@
 """The figures of the README, one function per figure.
 
-    python figures.py               # every figure
-    python figures.py projected     # only fig_projected (names: see FIGURES)
+    python src/figures.py               # every figure
+    python src/figures.py projected     # only fig_projected (names: see FIGURES)
 
 Each figure is written as images/<file>.png and images/<file>.gif, wherever the
 command is run from.
@@ -34,7 +34,7 @@ from methods import (
 )
 from plot import Run, render
 
-IMAGES = Path(__file__).resolve().parent / "images"
+IMAGES = Path(__file__).resolve().parent.parent / "images"
 
 # Shared by the figures on the quadratic.
 X0 = np.array([2.5, 1.5])
