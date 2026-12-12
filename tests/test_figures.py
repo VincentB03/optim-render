@@ -221,6 +221,61 @@ def test_kl_mm_stays_positive_while_projected_gradient_reaches_the_boundary_fast
         assert 2.5 <= ratio <= 3.5
 
 
+def test_readme_steps_by_hand():
+    # The first iterates the README computes by hand or lists in a table.
+    problem = QUADRATIC
+    grad = problem.grad
+
+    def close(actual, expected, atol=0.005):
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=atol)
+
+    # Lesson 1: gradient, one step, and the best step 1/11, of factor 9/11.
+    close(grad(X0), (5, 30), 1e-12)
+    close(gradient_descent(grad, X0, step=0.05, n_iter=1)[1], (2.25, 0), 1e-12)
+    etas = np.linspace(0.001, 0.1, 100_000)
+    factors = np.maximum(abs(1 - 2 * etas), abs(1 - 20 * etas))
+    assert etas[factors.argmin()] == pytest.approx(1 / 11, abs=1e-5)
+    assert factors.min() == pytest.approx(9 / 11, abs=1e-4)
+    # Lesson 2: the table of the first three steps, and Adam's first step.
+    close(gradient_descent(grad, X0, step=STEP, n_iter=3)[1:], [(2.40, 0.90), (2.30, 0.54), (2.21, 0.32)])
+    close(momentum(grad, X0, step=STEP, beta=0.9, n_iter=3)[1:], [(2.40, 0.90), (2.21, 0), (1.96, -0.81)])
+    close(nesterov(grad, X0, step=STEP, beta=0.9, n_iter=3)[1:], [(2.40, 0.90), (2.22, 0.22), (1.97, -0.24)])
+    close(adam(grad, X0, step=0.1, n_iter=1)[1], (2.4, 1.4), 1e-6)
+    # Lesson 5: the gradient step, its projection, the gradient at the
+    # constrained minimum, and the projection of the unconstrained one.
+    close(grad(PROJECTED_X0), (-1, 50), 1e-12)
+    z = PROJECTED_X0 - PROJECTED_STEP * grad(PROJECTED_X0)
+    close(z, (-0.41, -2), 1e-12)
+    close(problem.project(z), (1.295, -0.295), 1e-12)
+    close(grad(problem.x_star_constrained), (20 / 11, 20 / 11), 1e-12)
+    assert problem.f_star_constrained == pytest.approx(10 / 11)
+    close(problem.project(problem.x_star), (0.5, 0.5), 1e-12)
+    assert problem.f(np.array([0.5, 0.5])) == 2.75
+    # Lesson 6: the first multiplicative factors.
+    h0, h1 = kl_runs()["MM (multiplicative update)"].xs[:2]
+    close(h1 / h0, (1.02, 0.63))
+    close(h1[1], 1.56)
+
+
+def test_readme_rosenbrock_curvatures_and_newton_steps():
+    problem = ROSENBROCK
+    low, high = np.linalg.eigvalsh(problem.hess(problem.x_star))
+    assert low == pytest.approx(0.4, abs=0.001) and high == pytest.approx(1000, abs=2)
+    assert high / low == pytest.approx(2500, abs=10)
+    # Newton's second step takes f from 6 to about 750.
+    xs = rosenbrock_first_order_runs()["Newton (η = 1)"]
+    np.testing.assert_allclose(problem.f(xs[1:3].T), (6, 750), atol=2)
+    # Damped Newton: the same first step, the second one cut to 1/8, full
+    # steps at the end, and f decreases until the minimum.
+    damped = rosenbrock_mm_runs()["Damped Newton (Armijo)"].xs
+    np.testing.assert_allclose(damped[1], xs[1])
+    np.testing.assert_allclose(damped[2] - damped[1], (xs[2] - xs[1]) / 8)
+    for x, x_next in zip(damped[19:21], damped[20:22]):
+        np.testing.assert_allclose(x_next, x - np.linalg.solve(problem.hess(x), problem.grad(x)))
+    assert np.all(np.diff(problem.f(damped[:23].T)) < 0)
+    assert 2 / problem.L == pytest.approx(0.0004, abs=3e-5)
+
+
 def test_readme_states_the_lesson_of_each_figure_under_its_gif():
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
     lines = readme.splitlines()
@@ -229,4 +284,4 @@ def test_readme_states_the_lesson_of_each_figure_under_its_gif():
     # In the order of FIGURES, each GIF followed by a blank line and its lesson.
     for i, figure in zip(gifs, FIGURES.values()):
         assert lines[i + 1] == ""
-        assert lines[i + 2] == lesson(figure)
+        assert lines[i + 2] == "> **Takeaway.** " + lesson(figure)

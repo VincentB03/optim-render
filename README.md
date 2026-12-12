@@ -1,96 +1,346 @@
-[![tests](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml/badge.svg)](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml)
+# Optimization methods, step by step
 
-# optim-render
+How does an algorithm find the lowest point of a function? This page is a short visual course: six lessons, seven animated figures, always in two dimensions, so that every step of every method can be drawn and followed by eye.
 
-Trajectories of optimization methods on problems in two variables: a quadratic, Rosenbrock's function, and a positive Poisson regression. Each figure comes as a PNG and a GIF, and states one lesson, in the sentence under its GIF.
+Each lesson adds one idea, made necessary by what the previous one could not do.
 
-Each figure has two panels. On the left, the trajectories over the level sets of f: the white circle is the starting point, the black star the minimum, and the feasible set, when there is one, is shaded blue. On the right, f(x_k) − f* against k, on a log scale. Gaps below 10⁻¹⁶ are drawn at 10⁻¹⁶, machine precision: when a curve reaches it, a grey dotted line marks that level. Each method keeps the same color in every figure.
+| Lesson | Question | Methods |
+|---|---|---|
+| [1. Gradient descent](#lesson-1-gradient-descent) | How far should we step? | Gradient descent |
+| [2. Memory](#lesson-2-giving-the-iterates-a-memory) | Can past steps help the next one? | Momentum, Nesterov, Adam |
+| [3. Models](#lesson-3-minimizing-a-model-instead) | Can we replace f by something easier? | Newton, majorization-minimization |
+| [4. A curved valley](#lesson-4-a-curved-valley) | What breaks when the curvature changes? | All of the above, damped Newton |
+| [5. Constraints](#lesson-5-staying-in-a-set) | What if some points are forbidden? | Projected gradient |
+| [6. Positivity](#lesson-6-staying-positive) | Can a method respect a constraint by itself? | Multiplicative updates |
 
-```bash
-pip install -r requirements.txt
-python figures.py             # writes every figure, as .png and .gif
-python figures.py projected   # only one (names: python figures.py --help)
+You need to know what a gradient and a Hessian are, nothing more.
 
-pip install -r requirements-dev.txt
-pytest
+## Before starting: how to read the figures
+
+We look for the minimizer of a function f of two variables. A method starts from a point $x_0$ and builds a sequence $x_1, x_2, \ldots$ of points of the plane, the **iterates**. We write $f^\star$ for the minimum value of f.
+
+Every figure shows the same run in two ways.
+
+- **On the left, the path.** The thin grey lines are the level sets of f: along each of them, f is constant. The white circle is the starting point, the black star the minimum, and each dot is one iterate.
+- **On the right, the progress.** The gap $f(x_k) - f^\star$ against the iteration number k, on a log scale. A straight line going down means that the gap is divided by the same factor at every iteration; the steeper, the faster. Around 10⁻¹⁶ the computer runs out of digits: a dotted line marks this floor, and nothing below it is meaningful.
+
+A method keeps its color throughout: gradient descent is red, momentum orange, Nesterov purple, Adam blue, Newton brown, damped Newton cyan, majorization-minimization pink, projected gradient green.
+
+The first steps are often the most instructive, and they go by quickly: each figure comes with a link to a still image of the whole run.
+
+## Lesson 1. Gradient descent
+
+**The idea.** The gradient $\nabla f(x)$ points in the direction in which f increases the fastest. So take a small step the other way, and start again:
+
+```math
+x_{k+1} = x_k - \eta \, \nabla f(x_k)
 ```
 
-## Code
+The only choice is the **step size** η.
 
-- `functions.py`: test problems. A `Problem` holds f, its gradient and Hessian, the plotting box, and when they exist the Lipschitz constant L of the gradient, the unconstrained minimizer and minimum, and a projection onto a feasible set with the constrained minimizer. Three problems: `quadratic` (x² + 10y², with the constraint x + y ≥ 1), `rosenbrock` (a = 1, b = 100) and `kl` (a Poisson regression on h ≥ 0, with its MM update and majorizer).
-- `methods.py`: the methods. Each returns the array of iterates: gradient descent, momentum, Nesterov, Adam, Newton, damped Newton (Armijo backtracking), MM, projected gradient with a fixed step or with Armijo backtracking.
-- `plot.py`: the plotting library (two-panel figures and GIFs). A `Run` is a trajectory with drawing options (dashed, drawn below, shade of its method's color, projection segments, majorizer). `animate(..., log_frames=n)` shows only about n iterations, spaced on a log scale, for long runs.
-- `figures.py`: the figures of this README, one function per figure; its docstring states the lesson of the figure, the sentence under each GIF below.
-- `tests/`: derivatives against finite differences, majorizers, KKT conditions, projections, monotone decrease of MM and of the backtracking methods, and every claim the figures and this README make about their runs (`test_figures.py`).
+**The playground.** Take $f(x, y) = x^2 + 10 y^2$, a bowl ten times more curved along y than along x. Its gradient is $(2x, 20y)$. The largest curvature, here 20, will come back in every lesson: we call it **L**.
 
-## Step size
+**One step by hand.** Start from (2.5, 1.5), where the gradient is (5, 30). With η = 0.05, the next point is (2.5 − 0.05 × 5, 1.5 − 0.05 × 30) = (2.25, 0). On this function, the two coordinates never mix, and each step simply multiplies them:
+
+```math
+x \leftarrow (1 - 2\eta)\, x \qquad\qquad y \leftarrow (1 - 20\eta)\, y
+```
+
+Everything about the step size is in these two factors. The iterates converge when both are between −1 and 1, and the closer to 0, the faster.
+
+| η | factor on x | factor on y | what happens |
+|---|---|---|---|
+| 0.02 | 0.96 | 0.6 | safe but slow |
+| 0.05 = 1/L | 0.9 | 0 | y is solved in one step, x takes its time |
+| 0.09 | 0.82 | −0.8 | y changes sign at every step, but both shrink well |
+| 0.11 | 0.78 | −1.2 | y grows: divergence |
 
 ![Gradient descent with four steps](step_size.gif)
 
-Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the larger step converges faster here even though it zigzags, and just above it the iterates diverge.
+> **Takeaway.** Gradient descent converges if and only if η < 2/L = 0.1: below that bound, the larger step converges faster here even though it zigzags, and just above it the iterates diverge.
 
-On x² + 10y², a gradient step multiplies x by 1 − 2η and y by 1 − 20η. With η = 0.05 = 1/L, y is 0 after one step, and x then shrinks by 0.9 per iteration. With η = 0.09, y changes sign at every iteration but shrinks by 0.8, and x by 0.82: the fastest of the four, with a gap of 1e-6 after 40 iterations. With η = 0.11, y is multiplied by −1.2: the iterates leave the box at k = 4, and their curve leaves the right panel through its top. The four runs are GD, in shades of its red, darker for larger steps.
+**What to watch** ([still image](step_size.png); darker means a larger step)
 
-## First-order methods
+1. The palest path curves down to the x-axis, then crawls along it: the steep direction is solved quickly, the flat one is not.
+2. The path for η = 0.09 jumps from one side of the valley to the other. It looks clumsy, yet on the right it has the steepest line: the gap is about 10⁻⁶ after 40 iterations.
+3. The darkest path zigzags too, but each jump is larger than the last. It leaves the box at the fourth iteration.
+
+**The limit of the method.** The steep direction forbids large steps, and the flat direction needs them. The larger the ratio between the two curvatures, called the **condition number** (10 here), the slower gradient descent is.
+
+<details>
+<summary><b>Check yourself.</b> Which step size is the best one here?</summary>
+
+<br>
+
+The slower of the two coordinates sets the pace, so we want the larger of |1 − 2η| and |1 − 20η| to be as small as possible. Increasing η improves the first and, past 1/20, worsens the second. The best compromise is where they are equal: 1 − 2η = 20η − 1, that is η = 1/11 ≈ 0.091, with a factor 9/11 ≈ 0.82. The run with η = 0.09 is almost optimal.
+
+</details>
+
+## Lesson 2. Giving the iterates a memory
+
+**The idea.** Gradient descent forgets everything between two steps. A heavy ball rolling down the same bowl would not: it keeps its speed, accelerates along the flat direction, and averages out the zigzags. Three methods use this idea.
+
+**Momentum** adds to the gradient step a fraction β of the previous move:
+
+```math
+x_{k+1} = x_k - \eta \, \nabla f(x_k) + \beta \, (x_k - x_{k-1})
+```
+
+**Nesterov** does the same, but first moves with the inertia, and only then looks at the slope, at the point where it has landed:
+
+```math
+y_k = x_k + \beta \, (x_k - x_{k-1}) \qquad\qquad x_{k+1} = y_k - \eta \, \nabla f(y_k)
+```
+
+**Adam** keeps two running averages, coordinate by coordinate: m, of the gradient, and v, of its square. It moves along the first divided by the square root of the second (both corrected for starting at 0):
+
+```math
+x_{k+1} = x_k - \eta \, \frac{\hat m_k}{\sqrt{\hat v_k} + \varepsilon}
+```
+
+The division removes the scale of the gradient: η becomes, roughly, the distance traveled along each coordinate at each step.
+
+**Three steps by hand.** Same bowl, same start (2.5, 1.5), η = 0.02 and β = 0.9. The first step is the same for the first three methods, since there is no past yet.
+
+| k | Gradient descent | Momentum | Nesterov |
+|---|---|---|---|
+| 1 | (2.40, 0.90) | (2.40, 0.90) | (2.40, 0.90) |
+| 2 | (2.30, 0.54) | (2.21, 0.00) | (2.22, 0.22) |
+| 3 | (2.21, 0.32) | (1.96, −0.81) | (1.97, −0.24) |
+
+At k = 2, momentum is exactly at the bottom of the valley, y = 0, but at full speed: it shoots through to the other side. Nesterov, which looks at the slope ahead, has already started to brake, and overshoots much less.
+
+As for Adam (with η = 0.1), its first step goes to (2.4, 1.4): 0.1 along each coordinate, even though the gradient is six times larger along y.
 
 ![First-order methods on f(x, y) = x² + 10y²](gd.gif)
 
-With the same step, momentum and Nesterov get close to the minimum much sooner than gradient descent, but f no longer decreases at every iteration.
+> **Takeaway.** With the same step, momentum and Nesterov get close to the minimum much sooner than gradient descent, but f no longer decreases at every iteration.
 
-From (2.5, 1.5), over 100 iterations. Gradient descent, heavy-ball momentum and Nesterov (β = 0.9) share the step 0.02. Adam uses 0.1: its step is a distance per coordinate, and at 0.02 it would not reach the minimum in 100 iterations. f − f* gets below 10⁻² at k = 79 for GD, 40 for momentum and 25 for Nesterov; momentum and Nesterov overshoot the minimum and come back, so their curves go up and down, while GD's goes down at every iteration.
+**What to watch** ([still image](gd.png))
 
-## Rosenbrock
+1. Momentum (orange) swings around the minimum like a ball in a bowl. On the right, its curve goes up and down for the same reason.
+2. Nesterov (purple) swings too, but with smaller loops.
+3. Adam (blue) leaves along a diagonal, while the other three first dive in the steep direction.
+4. The gap first goes below 10⁻² at iteration 79 for gradient descent, 40 for momentum and 25 for Nesterov. For the last two, it may go back above for a while.
 
-### First-order methods and Newton
+<details>
+<summary><b>Check yourself.</b> Why does Adam get a larger step than the others?</summary>
 
-![First-order methods and Newton on Rosenbrock](rosenbrock.gif)
+<br>
 
-In the curved valley of Rosenbrock, gradient descent with a stable step is still far from the minimum after 3000 iterations, momentum, Nesterov and Adam get within 1e-8 of it in 2000 to 2700 iterations, and Newton reaches it in fewer than 10, after one step out of the box.
+Because its step is a distance, not a multiple of the gradient. With η = 0.02, Adam moves by about 0.02 per iteration along x, and the minimum is 2.5 away: about 125 iterations just to get there, and the figure stops at 100. The step sizes of Adam and of gradient descent are not comparable.
 
-f(x, y) = (1 − x)² + 100 (y − x²)², from (−1.5, 2.0), over 3000 iterations. GD, momentum and Nesterov (β = 0.9) use η = 0.001, slightly above 2 / the largest Hessian eigenvalue at the start (0.00096); GD still decreases f at every iteration. Adam uses 0.02, Newton 1. What the figure shows:
+</details>
 
-- GD (the wide pale red line, drawn below the others because every method follows the valley) goes down the valley and around its bend, but stops short of the minimum: f − f* is still above 10⁻² at k = 3000.
-- Momentum and Nesterov first bounce across the valley near the start, then follow it to the minimum, and get below 10⁻⁸ around k = 2000 (f is not monotone).
-- Adam goes down the valley more slowly than them on this run, and gets below 10⁻⁸ around k = 2600.
-- Newton's second iterate is out of the box, below it (its curve leaves the right panel through the top): the quadratic model at x₁ is a poor guide far from it. From x₃ on it stays in the box, and it reaches the minimum, to machine precision, at k = 7.
+## Lesson 3. Minimizing a model instead
 
-The GIF shows about 150 of the 3001 iterations, spaced on a log scale (`animate(..., log_frames=150)`): every frame draws all the iterations up to its own.
+**The idea.** So far, we only asked in which direction to go. Here is another point of view: around the current iterate, replace f by a simpler function, the **model**, and jump to the minimizer of that model. Then build a new model there, and repeat. Everything depends on the model.
 
-### Lipschitz MM against damped Newton
+### Newton: the most faithful model
 
-![Lipschitz MM against damped Newton on Rosenbrock](rosenbrock_mm.gif)
+Newton's model is the quadratic function with the same value, the same gradient and the same curvatures as f at $x_k$. With $H(x_k)$ the Hessian, when it is positive definite, the minimizer of the model is
 
-The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327 MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from 12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations.
+```math
+x_{k+1} = x_k - H(x_k)^{-1} \, \nabla f(x_k)
+```
 
-With the Lipschitz majorizer, MM is gradient descent with step 1/L (see Newton and majorization-minimization, below). The gradient of Rosenbrock is not globally Lipschitz: L = 5327 is the largest Hessian eigenvalue on the box, reached at its corners (±2, −1), far from the path. Damped Newton takes the Newton direction and halves the step from 1 until the Armijo condition f(x + t d) ≤ f(x) + 10⁻⁴ t ∇f(x)·d holds; where the Hessian is not positive definite it would take −∇f instead, which never happens on this path. It reaches the minimum at k = 22, along the valley, without leaving the box. The GIF draws, at each frame, the minimizer of the majorizer at the current MM iterate (the pink cross); the level sets of the majorizer, drawn too, are circles of radius about ‖∇f‖/L, too small to see at this scale.
+**By hand.** On the bowl, H is diagonal, with entries 2 and 20. From (2.5, 1.5), where the gradient is (5, 30), the step is (5/2, 30/20) = (2.5, 1.5), and we land exactly on (0, 0). Each coordinate is divided by its own curvature: the conflict of lesson 1 between steep and flat directions is gone.
 
-## Newton and majorization-minimization
+### Majorization-minimization: the most careful model
+
+Majorization-minimization, or **MM**, asks for something else: a model $g(\cdot \mid x_k)$ that lies **above** f everywhere, and touches it at $x_k$. Such a model is called a **majorizer**. Minimizing it cannot increase f:
+
+```math
+f(x_{k+1}) \;\le\; g(x_{k+1} \mid x_k) \;\le\; g(x_k \mid x_k) \;=\; f(x_k)
+```
+
+Read from left to right: g is above f; $x_{k+1}$ minimizes g; g touches f at $x_k$. There is no step size in this argument, and nothing to tune.
+
+How do we find a majorizer? If no curvature of f exceeds L, a round bowl with curvature L in every direction works:
+
+```math
+g(x \mid x_k) = f(x_k) + \nabla f(x_k) \cdot (x - x_k) + \frac{L}{2} \, \lVert x - x_k \rVert^2
+```
+
+Its minimizer is $x_k - \frac{1}{L} \nabla f(x_k)$. We know this formula: it is gradient descent with η = 1/L. Seen this way, lesson 1 was already about minimizing a model, the round one.
 
 ![Newton and MM](newton_mm.gif)
 
-Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz majorizer is exactly gradient descent with step 1/L.
+> **Takeaway.** Newton reaches the minimum of a quadratic in one step, and MM with the Lipschitz majorizer is exactly gradient descent with step 1/L.
 
-Newton reaches the minimum in one iteration, because f is quadratic. MM minimizes, at each step, the majorizer g(x | x_k) = f(x_k) + ∇f(x_k)·(x − x_k) + L/2 ‖x − x_k‖², with L = 20: this is gradient descent with step 1/L, and the dashed red line (GD with step 1/L) runs exactly over the pink one (MM). The GIF draws the level sets of g(· | x_k) around the current MM iterate, and its minimizer.
+**What to watch** ([still image](newton_mm.png))
 
-## Projected gradient
+1. Newton (brown) goes straight to the star in one step: f is quadratic, so the model *is* f.
+2. The dashed pink circles are the level sets of the majorizer (the Lipschitz majorizer, named after the constant L), and the pink cross is its minimizer, the next iterate. The majorizer is round, while the level sets of f are stretched ellipses: it has the right curvature along y, and ten times too much along x.
+3. Hence the path of MM: y is solved in one step, then x shrinks by only 0.9 per step.
+4. The dashed red line, gradient descent with η = 1/L, runs exactly over the pink one. The solid red line is gradient descent with η = 0.02, as in lesson 2.
+
+**The price.** Newton needs the Hessian, and a linear system to solve at each step. That is nothing in dimension 2, and a lot in dimension one million.
+
+<details>
+<summary><b>Check yourself.</b> Newton is exact here. Does the starting point matter?</summary>
+
+<br>
+
+No. The step H⁻¹∇f(x) is (2x/2, 20y/20) = (x, y): from any point, it leads to (0, 0). It is also why the condition number plays no role. Both facts come from f being quadratic, and the next lesson takes that away.
+
+</details>
+
+## Lesson 4. A curved valley
+
+**The playground.** Rosenbrock's function is a classic trap:
+
+```math
+f(x, y) = (1 - x)^2 + 100 \, (y - x^2)^2
+```
+
+The second term digs a narrow valley along the parabola y = x². The first one tilts its floor, very slightly, toward the minimum (1, 1). Falling into the valley is easy; following it is the hard part. At the minimum, the curvature is about 1000 across the valley and 0.4 along it: a condition number of 2500, instead of 10 for our bowl. And now the curvature changes from point to point.
+
+We start from (−1.5, 2), on the wrong side of the bend.
+
+### Every method, on a harder problem
+
+Gradient descent, momentum and Nesterov use η = 0.001, Adam uses η = 0.02, and Newton takes its full step. The run lasts 3000 iterations, so the animation speeds up along the way.
+
+![First-order methods and Newton on Rosenbrock](rosenbrock.gif)
+
+> **Takeaway.** In the curved valley of Rosenbrock, gradient descent with a stable step is still far from the minimum after 3000 iterations, momentum, Nesterov and Adam get within 1e-8 of it in 2000 to 2700 iterations, and Newton reaches it in fewer than 10, after one step out of the box.
+
+**What to watch** ([still image](rosenbrock.png))
+
+1. Gradient descent (the wide pale red line) falls into the valley at once, then crawls along the floor. It passes the bend but stops short of the star.
+2. Momentum and Nesterov first bounce between the walls. Once in the valley, their speed adds up in the direction of the floor: their gap goes below 10⁻⁸ around iteration 2000, and that of Adam around iteration 2600.
+3. Newton's second step leaves the figure through the bottom: f jumps from 6 to about 750. The quadratic model was faithful near the iterate, and the step went far from it. From the next iterate on, Newton is back in the box, and it reaches the minimum at iteration 7.
+
+Newton was lucky to come back. Nothing in the method guarantees it.
+
+### Two ways to be safe
+
+**Damped Newton** keeps Newton's direction $d$, but checks before jumping. It tries the full step t = 1, then halves it until f has really decreased (Armijo's condition):
+
+```math
+f(x_k + t\,d) \;\le\; f(x_k) + 10^{-4} \, t \; \nabla f(x_k) \cdot d
+```
+
+Trying steps like this is called **backtracking**.
+
+**MM** is safe by construction, as long as its majorizer lies above f. The round bowl must then be as curved as f is at its most curved point. Over the whole box, that is L = 5327, reached in the bottom corners, where no iterate ever goes.
+
+![Lipschitz MM against damped Newton on Rosenbrock](rosenbrock_mm.gif)
+
+> **Takeaway.** The Lipschitz majorizer must bound the curvature on the whole box, so with L = 5327 MM takes gradient steps of 1/5327 and after 3000 iterations has only brought f from 12.5 to 4.3, while damped Newton reaches the minimum in about 20 iterations.
+
+**What to watch** ([still image](rosenbrock_mm.png))
+
+1. Damped Newton (cyan) takes the same first step as Newton. The second one, which threw Newton out of the box, is cut to 1/8 of its length.
+2. It then follows the bend of the valley in moderate steps, and takes full ones near the minimum, where the model is accurate. It arrives at iteration 22: later than Newton, but f has decreased at every step.
+3. MM (pink) decreases f at every step too, and barely moves. The pink cross, its next iterate, seems to sit on the current one.
+
+Both methods are safe. One checks locally, the other pays everywhere for the worst point of the box. A guarantee is only as good as the majorizer behind it: lesson 6 shows a much better one.
+
+<details>
+<summary><b>Check yourself.</b> Gradient descent used η = 0.001 in the first figure. Did lesson 1 allow it?</summary>
+
+<br>
+
+No. With L = 5327, the bound 2/L is about 0.0004. The step 0.001 comes with no guarantee on the box. It works because the curvature along the path is smaller than in the corners; at the starting point, 2 divided by the largest curvature is 0.00096, so even there it is slightly too large. On this run f still decreases at every iteration, but only the experiment says so.
+
+</details>
+
+## Lesson 5. Staying in a set
+
+**The problem.** Back to the bowl $x^2 + 10 y^2$, but now only the points with x + y ≥ 1 are allowed. The minimum (0, 0) is forbidden. The best allowed point is (10/11, 1/11), on the boundary.
+
+**The idea.** Take the gradient step as if there were no constraint. If it leaves the allowed set, go back to the closest allowed point, the **projection** P:
+
+```math
+x_{k+1} = P\big(x_k - \eta \, \nabla f(x_k)\big)
+```
+
+**One step by hand.** From (−0.5, 2.5), the gradient is (−1, 50). With η = 0.09, the gradient step lands at (−0.41, −2), far outside: the sum of its coordinates is −2.41, and 3.41 is missing to reach 1. The closest allowed point is found by moving perpendicularly to the boundary, so each coordinate gets half of what is missing, 1.705. The next iterate is (1.295, −0.295).
 
 ![Projected gradient on x + y ≥ 1](projected.gif)
 
-Projected gradient takes the gradient step, then projects it: its first step lands far outside the constraint and is brought back onto the boundary, and it reaches the constrained minimum in a few iterations, while gradient descent zigzags toward the unconstrained one.
+> **Takeaway.** Projected gradient takes the gradient step, then projects it: its first step lands far outside the constraint and is brought back onto the boundary, and it reaches the constrained minimum in a few iterations, while gradient descent zigzags toward the unconstrained one.
 
-Constraint x + y ≥ 1, step η = 0.09, from the feasible point (−0.5, 2.5). The hollow star is the unconstrained minimum, the filled star the constrained one, (10/11, 1/11). The dotted segments go from x_k − η∇f(x_k), the gradient step, to its projection x_{k+1}. The first gradient step lands at (−0.41, −2.0), the first point of GD, and its projection is 2.4 long. Then x_2 is inside the set, and x_3, x_4, … are on the boundary again. At the constrained minimum, the gradient step still leaves the set and the projection brings it back to the same point: the short segment drawn under the filled star.
+**What to watch** ([still image](projected.png); the allowed set is in blue)
 
-## Positive Poisson regression: MM against projected gradient
+1. Gradient descent (red) ignores the constraint and goes to the hollow star. Its first iterate is also the intermediate point of projected gradient.
+2. The dotted green segments are the projections. The first one is the step we computed; it meets the boundary at a right angle.
+3. The second iterate is inside the set: its gradient step needed no projection. From the third on, all the iterates are on the boundary.
+4. The method ends on the filled star, and the gradient there is **not** zero.
+
+**How do we know that we have arrived?** Without a constraint, the minimum is where the gradient vanishes. Here, it is where the gradient step and the projection cancel out: the step leaves the set at a right angle, and the projection brings it back to the same point. At (10/11, 1/11), the gradient is (20/11, 20/11), indeed perpendicular to the boundary.
+
+<details>
+<summary><b>Check yourself.</b> Why not minimize f without the constraint, and project the result once?</summary>
+
+<br>
+
+Because the closest allowed point is not the best one. The projection of (0, 0) is (1/2, 1/2), where f = 2.75. At the constrained minimum, f = 10/11 ≈ 0.91. The projection measures distances and knows nothing about f, for which moving along y is ten times more expensive than along x. The two have to alternate.
+
+</details>
+
+## Lesson 6. Staying positive
+
+**The problem.** Many unknowns cannot be negative: intensities, concentrations, counts. Here we look for two intensities h = (h₁, h₂), both ≥ 0, that explain 20 observed counts v, when the counts expected from h are Wh, with W a known matrix with positive entries. The mismatch is measured by the Kullback-Leibler divergence, the natural choice for counts that follow a Poisson distribution:
+
+```math
+f(h) = \sum_{i=1}^{20} \Big[ v_i \log \frac{v_i}{(Wh)_i} - v_i + (Wh)_i \Big]
+```
+
+The data are synthetic, drawn with h = (2, 0). The best fit to these noisy counts is (1.80, 0): the constraint h₂ ≥ 0 is active, as in lesson 5.
+
+**Two ways to solve it.** The first one is lesson 5, with the backtracking of lesson 4: take a gradient step, set the negative coordinates to 0, and halve the step while f does not decrease enough.
+
+The second one is lesson 3, with a majorizer made for this function instead of the round bowl. The logarithm of a sum is what ties h₁ and h₂ together. Since −log is convex, Jensen's inequality bounds it by a sum of separate logarithms, and the resulting majorizer can be minimized exactly, one coordinate at a time:
+
+```math
+h_j \leftarrow h_j \times \frac{\sum_i W_{ij} \, v_i / (Wh)_i}{\sum_i W_{ij}}
+```
+
+**Read the formula.** The ratio $v_i / (Wh)_i$ compares what was observed with what h predicts. If h predicts too little, the ratios are above 1 and $h_j$ grows; too much, and it shrinks. The factor is a weighted average of these ratios, so it is positive, and a positive h stays positive. No projection, no step size. From the starting point (0.5, 2.5), the first factors are about 1.02 and 0.63: h₁ hardly moves, and h₂ drops to 1.56.
 
 ![MM and projected gradient on a KL regression](kl.gif)
 
-The multiplicative MM update keeps h > 0 for free, has no step to tune and decreases f at every iteration, but only approaches the active constraint h₂ = 0 geometrically, while projected gradient with backtracking lands on it exactly after 5 iterations and converges about three times faster here, at the price of an initial step to choose.
+> **Takeaway.** The multiplicative MM update keeps h > 0 for free, has no step to tune and decreases f at every iteration, but only approaches the active constraint h₂ = 0 geometrically, while projected gradient with backtracking lands on it exactly after 5 iterations and converges about three times faster here, at the price of an initial step to choose.
 
-The problem: h ∈ R²₊, and f(h) = D_KL(v | Wh) = Σᵢ [vᵢ log(vᵢ / (Wh)ᵢ) − vᵢ + (Wh)ᵢ], with 0 log 0 = 0. The data are synthetic, with a fixed seed: W is 20 × 2 with entries uniform on [0.1, 1], and v ~ Poisson(W h_true) with h_true = (2, 0). The constraint h₂ ≥ 0 is active at the minimizer, (1.80, 0), where ∂f/∂h₂ = 1.89 > 0. That minimizer is computed once, by iterating MM until it stops moving, then setting to 0 the component MM drives to 0 (MM never reaches 0 exactly) and taking one more MM step, which solves the remaining problem in h₁ exactly.
+**What to watch** ([still image](kl.png); the allowed set is in blue)
 
-Why MM is natural here. Each MM step multiplies h by a positive factor, (Wᵀ(v / Wh)) / (Wᵀ1), so h stays positive without any projection. That step is the exact minimizer of a majorizer of f (Jensen's inequality applied to −log (Wh)ᵢ, separable in h₁ and h₂), so there is no step size to choose. And since it minimizes a function that lies above f and touches it at h_k, f decreases at every iteration.
+1. The dashed pink curves are the level sets of the majorizer. Compare with lesson 3: they are no longer circles. This majorizer adapts to the function, and MM now takes real steps.
+2. MM (pink) goes smoothly down to the star. Near the axis, each step multiplies h₂ by about 0.82: after 150 iterations it is around 3 × 10⁻¹³, and never 0.
+3. Projected gradient (olive) takes a more erratic path, but is exactly on the axis from iteration 5 on. The dotted segments below the axis are its projections, the same cancellation as at the end of lesson 5.
+4. On the right, both end up as straight lines, with different slopes: the gap goes below 10⁻⁶ at iteration 25 for projected gradient, and 77 for MM.
 
-What the figure shows. Both methods start from (0.5, 2.5). The GIF draws, around the current MM iterate, the level sets of its majorizer (pink, dashed) and their minimizer, the next iterate (pink cross). MM goes down to the minimizer, and its h₂ tends to 0 by a constant factor per iteration: after 150 iterations it is about 3 × 10⁻¹³, never 0. Projected gradient (initial step 0.25, halved until the Armijo condition along the projection holds; the first step is accepted almost always) reaches h₂ = 0 exactly at k = 5 and stays there. From then on, its gradient steps go below the axis, out of the feasible set, and the projection brings them back onto it: the dotted vertical segments, for which the view extends below the box where f is drawn. It gets below 10⁻⁶ at k = 25, MM at k = 77. With an initial step of 1, it converges too, but its gradient steps land up to 1.9 below the axis.
+<details>
+<summary><b>Check yourself.</b> What happens if MM starts with h₂ = 0?</summary>
+
+<br>
+
+It stays there forever: zero times any factor is zero. This would be fine here, by luck, since the minimizer has h₂ = 0. On other data, MM would be stuck on the wrong edge. Multiplicative updates must start from strictly positive values.
+
+</details>
+
+## Summary
+
+| Method | What it uses | What to choose | Does f decrease at every step? |
+|---|---|---|---|
+| Gradient descent | gradient | step η | yes, if η < 2/L |
+| Momentum, Nesterov | gradient, previous move | η and β | no |
+| Adam | running averages of the gradient and of its square | η (a distance) | no |
+| Newton | gradient, Hessian | nothing | not guaranteed |
+| Damped Newton | gradient, Hessian, values of f | nothing in practice | yes |
+| MM | a majorizer of f | the majorizer | yes, always |
+| Projected gradient | gradient, projection | step η | yes, if η < 2/L |
+| Projected gradient with backtracking | gradient, projection, values of f | an initial step | yes |
+
+Three ideas to keep:
+
+1. **Curvature sets the pace.** The largest one limits the step, and its ratio to the smallest one makes the problem easy or hard.
+2. **A step is the minimization of a model.** A round model gives gradient descent, a faithful one gives Newton, a model above f gives MM.
+3. **Speed and safety are separate questions.** The fast methods may go up on the way; the safe ones are as fast as their model is good.
+
+These are lessons from small problems in two dimensions, chosen to be seen. The rankings depend on the function, the starting point and the steps: they illustrate mechanisms, and are not a benchmark.
 
 ## Note
 

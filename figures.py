@@ -262,9 +262,9 @@ FIGURES = {
     for f in (
         fig_step_size,
         fig_first_order,
+        fig_newton_mm,
         fig_rosenbrock,
         fig_rosenbrock_mm,
-        fig_newton_mm,
         fig_projected,
         fig_kl,
     )
