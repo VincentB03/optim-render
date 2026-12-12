@@ -9,6 +9,8 @@ description = "A visual course on optimization in two dimensions: the methods an
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Vincent Brunet" }]
+license = "MIT"  # the code; the course text and the figures are under CC BY 4.0
+license-files = ["LICENSE", "LICENSE-CONTENT"]
 dependencies = [
     "numpy>=1.23",
     "matplotlib>=3.8",  # ContourSet.remove(), used by the animations

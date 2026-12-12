@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this course, its figures or its code, please cite it as below."
+type: software
+title: "Optimization methods, step by step"
+abstract: >-
+  A visual course on optimization in two dimensions: six lessons and seven
+  animated figures, from gradient descent to multiplicative updates, with the
+  Python code that draws them.
+authors:
+  - family-names: Brunet
+    given-names: Vincent
+version: 0.1.0
+date-released: "2026-12-12"
+# The code. The text of the course and the figures are under CC-BY-4.0.
+license: MIT
+repository-code: "https://github.com/VincentB03/optim-render"

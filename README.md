@@ -345,3 +345,10 @@ These are lessons from small problems in two dimensions, chosen to be seen. The 
 ## Note
 
 This repository was built with the assistance of an AI.
+
+## License
+
+- The code is under the [MIT License](LICENSE): reuse it freely, keeping the copyright notice.
+- The text of the course and the figures are under [CC BY 4.0](LICENSE-CONTENT): share and adapt them, crediting Vincent Brunet.
+
+To cite this course, see [CITATION.cff](CITATION.cff).
