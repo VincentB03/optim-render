@@ -1,5 +1,16 @@
 # Optimization methods, step by step
 
+A visual course on optimization, where every step of every method is drawn and animated.
+
+[![tests](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/VincentB03/optim-render/actions/workflows/tests.yml)
+[![Code: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE)
+[![Content: CC BY 4.0](https://img.shields.io/badge/content-CC%20BY%204.0-blue)](LICENSE-CONTENT)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+
+<p align="center">
+  <a href="#lesson-2-giving-the-iterates-a-memory"><img src="images/gd.gif" alt="Gradient descent, momentum, Nesterov and Adam on the same bowl: their paths on the left, their progress on the right"></a>
+</p>
+
 How does an algorithm find the lowest point of a function? This page is a short visual course: six lessons, seven animated figures, always in two dimensions, so that every step of every method can be drawn and followed by eye.
 
 Each lesson adds one idea, made necessary by what the previous one could not do.
@@ -14,6 +25,32 @@ Each lesson adds one idea, made necessary by what the previous one could not do.
 | [6. Positivity](#lesson-6-staying-positive) | Can a method respect a constraint by itself? | Multiplicative updates |
 
 You need to know what a gradient and a Hessian are, nothing more.
+
+## Run it yourself
+
+The course can be read without running anything. To build the figures, you need Python 3.10 or later:
+
+```bash
+git clone https://github.com/VincentB03/optim-render.git
+cd optim-render
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+```bash
+python -m optim_render         # build every figure in images/ (about a minute)
+python -m optim_render kl      # build only one
+python -m optim_render --list  # list the figures
+pytest                         # run the tests, which also check the numbers quoted below
+```
+
+## Repository layout
+
+- [README.md](README.md): the course.
+- [images/](images/): its figures, each as an animated GIF and a still PNG.
+- [src/optim_render/](src/optim_render/): the functions (`problems.py`), the algorithms (`methods.py`), the drawing (`plot.py`) and the figures of the course (`figures.py`).
+- [tests/](tests/): the tests of the code, and of the numbers the course quotes.
+- [pyproject.toml](pyproject.toml): the dependencies and the settings of the tools.
 
 ## Before starting: how to read the figures
 
