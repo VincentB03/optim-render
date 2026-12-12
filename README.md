@@ -309,7 +309,7 @@ h_j \leftarrow h_j \times \frac{\sum_i W_{ij} \, v_i / (Wh)_i}{\sum_i W_{ij}}
 
 1. The dashed black curves are the level sets of the majorizer. Compare with lesson 3: they are no longer circles. This majorizer adapts to the function, and MM now takes real steps.
 2. MM (black) goes smoothly down to the star. Near the axis, each step multiplies h₂ by about 0.82: after 150 iterations it is around 3 × 10⁻¹³, and never 0.
-3. Projected gradient (wine) takes a more erratic path, but is exactly on the axis from iteration 5 on. The dotted segments below the axis are its projections, the same cancellation as at the end of lesson 5.
+3. Projected gradient (wine) takes a more erratic path, but is exactly on the axis from iteration 5 on. The dotted segments below the axis are its first projections, the same cancellation as at the end of lesson 5.
 4. On the right, both end up as straight lines, with different slopes: the gap goes below 10⁻⁶ at iteration 25 for projected gradient, and 77 for MM.
 
 <details>

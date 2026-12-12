@@ -41,6 +41,10 @@ GIF_DPI = 100
 # Smallest gap drawn on the log axis of the right panel.
 GAP_FLOOR = 1e-16
 
+# Projection segments are drawn for the first iterations only. The next ones start
+# and end almost at the same points, and would pile up into a block at the minimum.
+PROJECTION_SEGMENTS = 8
+
 
 @dataclass
 class Run:
@@ -55,8 +59,9 @@ class Run:
     # majorant(x, x_k) = g(x | x_k), for an MM run: animate() draws its level
     # sets around the current iterate x_k, and its minimizer x_{k+1}.
     majorant: Callable[[Coordinates, np.ndarray], float | np.ndarray] | None = None
-    # For a projected-gradient run with this step: draw, at each iteration, the
-    # dotted segment from x_k - step * grad f(x_k) to its projection x_{k+1}.
+    # For a projected-gradient run with this step: draw, at each of the first
+    # PROJECTION_SEGMENTS iterations, the dotted segment from
+    # x_k - step * grad f(x_k) to its projection x_{k+1}.
     # A number, or an array with the step of each iteration (backtracking).
     projection_step: float | np.ndarray | None = None
     # Wider line drawn below the others, so that both show where another line
@@ -122,8 +127,8 @@ def _projection_segments(ax, problem, run):
     # One line for all the segments z_j -> x_{j+1}, with z_j = x_j - step * grad f(x_j),
     # separated by NaN rows so that matplotlib does not join them. Returns the
     # line, empty, and the points that draw(k) reveals.
-    xs = run.xs
-    steps = np.broadcast_to(run.projection_step, (len(xs) - 1,))
+    steps = np.broadcast_to(run.projection_step, (len(run.xs) - 1,))[:PROJECTION_SEGMENTS]
+    xs = run.xs[: len(steps) + 1]
     z = np.array([x - step * problem.grad(x) for x, step in zip(xs[:-1], steps, strict=True)])
     gaps = np.full_like(z, np.nan)
     points = np.stack([z, xs[1:], gaps], axis=1).reshape(-1, 2)
@@ -188,9 +193,8 @@ def _draw_landscape(ax, problem, xlim, ylim, show_constraint, n_levels):
 def _style(label, run):
     # Line style of a run, shared by both panels.
     if _method(label) in OUTLINED:
-        width = 3.0 if run.under else 1.5
-        outline = [Stroke(linewidth=width + 1.5, foreground="0.25"), Normal()]
-        return dict(ls="-", lw=width, zorder=3.5 if run.under else 4, path_effects=outline)
+        outline = [Stroke(linewidth=3.0, foreground="0.25"), Normal()]
+        return dict(ls="-", lw=1.8, zorder=4, path_effects=outline)
     if run.dashed:
         # Long gaps and no markers, so that what lies below shows through.
         return dict(ls=(0, (5, 4)), lw=1.5, zorder=5)

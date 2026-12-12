@@ -202,7 +202,6 @@ def fig_projected(folder: Path) -> None:
                 projected_gradient(problem.grad, problem.project, x0, step=step, n_iter=N_ITER),
                 constrained=True,
                 projection_step=step,
-                under=True,
             ),
         },
         title=rf"$f(x, y) = x^2 + 10y^2$,   $\eta = {step}$",
