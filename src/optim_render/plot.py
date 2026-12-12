@@ -12,22 +12,28 @@ import numpy as np
 from matplotlib.animation import AbstractMovieWriter, FuncAnimation
 from matplotlib.axes import Axes
 from matplotlib.colors import LogNorm, to_rgb
+from matplotlib.patheffects import Normal, Stroke
 from PIL import Image
 
 from .problems import Coordinates, Problem
 
-# One fixed color per method, the same in every figure.
+# One fixed color per method, the same in every figure: the eight colors of Okabe
+# and Ito, made for color-blind readers, and for the ninth method the wine of Paul
+# Tol, made for them too. Two methods of one figure never oppose a red and a green.
 COLORS = {
-    "GD": "tab:red",
-    "Momentum": "tab:orange",
-    "Projected gradient": "tab:green",
-    "Nesterov": "tab:purple",
-    "Adam": "tab:blue",
-    "Newton": "tab:brown",
-    "MM": "tab:pink",
-    "Damped Newton": "tab:cyan",
-    "Projected gradient with backtracking": "tab:olive",
+    "GD": "#D55E00",  # vermilion
+    "Momentum": "#E69F00",  # orange
+    "Nesterov": "#CC79A7",  # reddish purple
+    "Adam": "#56B4E9",  # sky blue
+    "Newton": "#0072B2",  # blue
+    "Damped Newton": "#009E73",  # bluish green
+    "MM": "#000000",  # black
+    "Projected gradient": "#F0E442",  # yellow
+    "Projected gradient with backtracking": "#882255",  # wine
 }
+
+# Yellow is too pale for a white background: its lines get a dark outline.
+OUTLINED = {"Projected gradient"}
 
 # Resolution of the GIFs: 1200 × 500 pixels for the 12 × 5 inch figure.
 GIF_DPI = 100
@@ -53,8 +59,8 @@ class Run:
     # dotted segment from x_k - step * grad f(x_k) to its projection x_{k+1}.
     # A number, or an array with the step of each iteration (backtracking).
     projection_step: float | np.ndarray | None = None
-    # Wider, translucent line drawn below the others, so that a line running
-    # over it (GD before it reaches the constraint) stays visible.
+    # Wider line drawn below the others, so that both show where another line
+    # runs over it. Opaque: a paler vermilion would look like the orange.
     under: bool = False
     # For several runs of one method (GD with different steps): a number in
     # [0, 1] that picks the run's color in a sequential palette of the method's
@@ -67,9 +73,13 @@ class Run:
 MAJORANT_LEVELS = np.array([0.1, 0.3, 0.6, 1.0, 1.6])
 
 
+def _method(label):
+    # The method name is the part before " (": "GD (unconstrained)" is "GD".
+    return label.split(" (")[0]
+
+
 def color_of(label: str, shade: float | None = None) -> tuple[float, float, float]:
-    # The method name is the part before " (": "GD (unconstrained)" is red like "GD".
-    color = np.array(to_rgb(COLORS[label.split(" (")[0]]))
+    color = np.array(to_rgb(COLORS[_method(label)]))
     if shade is None:
         return tuple(color)
     # Sequential palette of one hue: the method's color mixed with white for
@@ -117,7 +127,7 @@ def _projection_segments(ax, problem, run):
     z = np.array([x - step * problem.grad(x) for x, step in zip(xs[:-1], steps, strict=True)])
     gaps = np.full_like(z, np.nan)
     points = np.stack([z, xs[1:], gaps], axis=1).reshape(-1, 2)
-    (line,) = ax.plot([], [], ":", color="darkgreen", lw=1.2, zorder=6.5)
+    (line,) = ax.plot([], [], ":", color="black", lw=1.2, zorder=6.5)
     return line, points
 
 
@@ -175,13 +185,17 @@ def _draw_landscape(ax, problem, xlim, ylim, show_constraint, n_levels):
     return X, Y
 
 
-def _style(run):
+def _style(label, run):
     # Line style of a run, shared by both panels.
+    if _method(label) in OUTLINED:
+        width = 3.0 if run.under else 1.5
+        outline = [Stroke(linewidth=width + 1.5, foreground="0.25"), Normal()]
+        return dict(ls="-", lw=width, zorder=3.5 if run.under else 4, path_effects=outline)
     if run.dashed:
         # Long gaps and no markers, so that what lies below shows through.
         return dict(ls=(0, (5, 4)), lw=1.5, zorder=5)
     if run.under:
-        return dict(ls="-", lw=3.0, alpha=0.5, zorder=3.5)
+        return dict(ls="-", lw=3.0, zorder=3.5)
     return dict(ls="-", lw=1.5, zorder=4)
 
 
@@ -197,7 +211,7 @@ def _draw_paths(ax, problem, runs):
             markersize=4 if run.under else 2.5,
             color=color,
             label=label,
-            **_style(run),
+            **_style(label, run),
         )
         # A segment is drawn if one of its ends is in the box: a run that
         # leaves the box exits through the frame (and comes back, like Newton
@@ -291,7 +305,7 @@ def _figure(problem, trajectories, title, show_constraint, with_majorant=False):
         # Floor at machine precision: an exact 0 (Newton) or a tiny negative gap
         # from rounding could not be drawn on a log axis.
         gap = np.maximum(problem.f(run.xs.T) - f_star, GAP_FLOOR)
-        (curve,) = ax_gap.plot([], [], color=color_of(label, run.shade), **_style(run))
+        (curve,) = ax_gap.plot([], [], color=color_of(label, run.shade), **_style(label, run))
         curves.append((curve, gap, _in_box(problem, run.xs)))
 
     # The curves start empty, so the axis limits are set from the full data.

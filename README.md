@@ -24,7 +24,7 @@ Every figure shows the same run in two ways.
 - **On the left, the path.** The thin grey lines are the level sets of f: along each of them, f is constant. The white circle is the starting point, the black star the minimum, and each dot is one iterate.
 - **On the right, the progress.** The gap $f(x_k) - f^\star$ against the iteration number k, on a log scale. A straight line going down means that the gap is divided by the same factor at every iteration; the steeper, the faster. Around 10⁻¹⁶ the computer runs out of digits: a dotted line marks this floor, and nothing below it is meaningful.
 
-A method keeps its color throughout: gradient descent is red, momentum orange, Nesterov purple, Adam blue, Newton brown, damped Newton cyan, majorization-minimization pink, projected gradient green.
+A method keeps its color throughout: gradient descent is vermilion, momentum orange, Nesterov purple, Adam sky blue, Newton blue, damped Newton green, majorization-minimization black, projected gradient yellow with a dark outline, and wine once it uses backtracking. The palette is chosen for color-blind readers.
 
 The first steps are often the most instructive, and they go by quickly: each figure comes with a link to a still image of the whole run.
 
@@ -120,7 +120,7 @@ As for Adam (with η = 0.1), its first step goes to (2.4, 1.4): 0.1 along each c
 
 1. Momentum (orange) swings around the minimum like a ball in a bowl. On the right, its curve goes up and down for the same reason.
 2. Nesterov (purple) swings too, but with smaller loops.
-3. Adam (blue) leaves along a diagonal, while the other three first dive in the steep direction.
+3. Adam (sky blue) leaves along a diagonal, while the other three first dive in the steep direction.
 4. The gap first goes below 10⁻² at iteration 79 for gradient descent, 40 for momentum and 25 for Nesterov. For the last two, it may go back above for a while.
 
 <details>
@@ -170,10 +170,10 @@ Its minimizer is $x_k - \frac{1}{L} \nabla f(x_k)$. We know this formula: it is 
 
 **What to watch** ([still image](images/newton_mm.png))
 
-1. Newton (brown) goes straight to the star in one step: f is quadratic, so the model *is* f.
-2. The dashed pink circles are the level sets of the majorizer (the Lipschitz majorizer, named after the constant L), and the pink cross is its minimizer, the next iterate. The majorizer is round, while the level sets of f are stretched ellipses: it has the right curvature along y, and ten times too much along x.
+1. Newton (blue) goes straight to the star in one step: f is quadratic, so the model *is* f.
+2. The dashed black circles are the level sets of the majorizer (the Lipschitz majorizer, named after the constant L), and the black cross is its minimizer, the next iterate. The majorizer is round, while the level sets of f are stretched ellipses: it has the right curvature along y, and ten times too much along x.
 3. Hence the path of MM: y is solved in one step, then x shrinks by only 0.9 per step.
-4. The dashed red line, gradient descent with η = 1/L, runs exactly over the pink one. The solid red line is gradient descent with η = 0.02, as in lesson 2.
+4. The dashed vermilion line, gradient descent with η = 1/L, runs exactly over the black one. The solid vermilion line is gradient descent with η = 0.02, as in lesson 2.
 
 **The price.** Newton needs the Hessian, and a linear system to solve at each step. That is nothing in dimension 2, and a lot in dimension one million.
 
@@ -208,7 +208,7 @@ Gradient descent, momentum and Nesterov use η = 0.001, Adam uses η = 0.02, and
 
 **What to watch** ([still image](images/rosenbrock.png))
 
-1. Gradient descent (the wide pale red line) falls into the valley at once, then crawls along the floor. It passes the bend but stops short of the star.
+1. Gradient descent (the wide vermilion line) falls into the valley at once, then crawls along the floor. It passes the bend but stops short of the star.
 2. Momentum and Nesterov first bounce between the walls. Once in the valley, their speed adds up in the direction of the floor: their gap goes below 10⁻⁸ around iteration 2000, and that of Adam around iteration 2600.
 3. Newton's second step leaves the figure through the bottom: f jumps from 6 to about 750. The quadratic model was faithful near the iterate, and the step went far from it. From the next iterate on, Newton is back in the box, and it reaches the minimum at iteration 7.
 
@@ -232,9 +232,9 @@ Trying steps like this is called **backtracking**.
 
 **What to watch** ([still image](images/rosenbrock_mm.png))
 
-1. Damped Newton (cyan) takes the same first step as Newton. The second one, which threw Newton out of the box, is cut to 1/8 of its length.
+1. Damped Newton (green) takes the same first step as Newton. The second one, which threw Newton out of the box, is cut to 1/8 of its length.
 2. It then follows the bend of the valley in moderate steps, and takes full ones near the minimum, where the model is accurate. It arrives at iteration 22: later than Newton, but f has decreased at every step.
-3. MM (pink) decreases f at every step too, and barely moves. The pink cross, its next iterate, seems to sit on the current one.
+3. MM (black) decreases f at every step too, and barely moves. The black cross, its next iterate, seems to sit on the current one.
 
 Both methods are safe. One checks locally, the other pays everywhere for the worst point of the box. A guarantee is only as good as the majorizer behind it: lesson 6 shows a much better one.
 
@@ -265,8 +265,8 @@ x_{k+1} = P\big(x_k - \eta \, \nabla f(x_k)\big)
 
 **What to watch** ([still image](images/projected.png); the allowed set is in blue)
 
-1. Gradient descent (red) ignores the constraint and goes to the hollow star. Its first iterate is also the intermediate point of projected gradient.
-2. The dotted green segments are the projections. The first one is the step we computed; it meets the boundary at a right angle.
+1. Gradient descent (vermilion) ignores the constraint and goes to the hollow star. Its first iterate is also the intermediate point of projected gradient.
+2. The dotted black segments are the projections. The first one is the step we computed; it meets the boundary at a right angle.
 3. The second iterate is inside the set: its gradient step needed no projection. From the third on, all the iterates are on the boundary.
 4. The method ends on the filled star, and the gradient there is **not** zero.
 
@@ -307,9 +307,9 @@ h_j \leftarrow h_j \times \frac{\sum_i W_{ij} \, v_i / (Wh)_i}{\sum_i W_{ij}}
 
 **What to watch** ([still image](images/kl.png); the allowed set is in blue)
 
-1. The dashed pink curves are the level sets of the majorizer. Compare with lesson 3: they are no longer circles. This majorizer adapts to the function, and MM now takes real steps.
-2. MM (pink) goes smoothly down to the star. Near the axis, each step multiplies h₂ by about 0.82: after 150 iterations it is around 3 × 10⁻¹³, and never 0.
-3. Projected gradient (olive) takes a more erratic path, but is exactly on the axis from iteration 5 on. The dotted segments below the axis are its projections, the same cancellation as at the end of lesson 5.
+1. The dashed black curves are the level sets of the majorizer. Compare with lesson 3: they are no longer circles. This majorizer adapts to the function, and MM now takes real steps.
+2. MM (black) goes smoothly down to the star. Near the axis, each step multiplies h₂ by about 0.82: after 150 iterations it is around 3 × 10⁻¹³, and never 0.
+3. Projected gradient (wine) takes a more erratic path, but is exactly on the axis from iteration 5 on. The dotted segments below the axis are its projections, the same cancellation as at the end of lesson 5.
 4. On the right, both end up as straight lines, with different slopes: the gap goes below 10⁻⁶ at iteration 25 for projected gradient, and 77 for MM.
 
 <details>

@@ -94,7 +94,7 @@ def fig_newton_mm(folder: Path) -> None:
         {
             "GD": gradient_descent(problem.grad, X0, step=STEP, n_iter=N_ITER),
             # With the Lipschitz majorizer, MM is exactly GD with step 1/L: the
-            # dashed red line runs over the pink one.
+            # dashed vermilion line runs over the black one.
             "GD (η = 1/L)": Run(
                 gradient_descent(problem.grad, X0, step=1 / problem.L, n_iter=N_ITER),
                 dashed=True,
